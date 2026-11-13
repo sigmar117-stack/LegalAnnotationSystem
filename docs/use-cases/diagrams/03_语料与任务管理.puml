@@ -1,0 +1,20 @@
+﻿@startuml
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Microsoft YaHei
+actor "管理员" as R0
+rectangle "法律论证标注与教学支持系统" {
+  usecase "UC-L09\n导入标注文书" as L09
+  usecase "UC-L26\n修订标注文书" as L26
+  usecase "UC-L27\n删除未引用的标注文书" as L27
+  usecase "UC-L10\n管理标签与指南版本" as L10
+  usecase "UC-L11\n创建并分配标注任务" as L11
+  usecase "UC-L12\n调整任务指派" as L12
+}
+R0 -- L09
+R0 -- L26
+R0 -- L27
+R0 -- L10
+R0 -- L11
+R0 -- L12
+@enduml

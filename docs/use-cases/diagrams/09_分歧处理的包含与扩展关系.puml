@@ -1,0 +1,13 @@
+﻿@startuml
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Microsoft YaHei
+rectangle "法律论证标注与教学支持系统" {
+  usecase "UC-L18\n识别与检查标注差异" as L18
+  usecase "UC-L19\n处理分歧并形成裁定稿" as L19
+  usecase "UC-L20\n记录专家裁决" as L20
+}
+L19 ..> L18 : <<include>>
+L20 ..> L19 : <<extend>>
+note right of L19 : 扩展点：核心争议\n条件：核心概念分歧
+@enduml
