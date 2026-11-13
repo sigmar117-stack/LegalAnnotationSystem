@@ -1,0 +1,28 @@
+﻿@startuml
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Microsoft YaHei
+actor "标注员" as R0
+actor "裁定员" as R1
+rectangle "法律论证标注与教学支持系统" {
+  usecase "UC-L13\n查看我的标注任务" as L13
+  usecase "UC-L14\n切分并提交颗粒度" as L14
+  usecase "UC-L15\n复核颗粒度" as L15
+  usecase "UC-L16\n完成结构化标注" as L16
+  usecase "UC-L17\n提交正式标注" as L17
+  usecase "UC-L18\n识别与检查标注差异" as L18
+  usecase "UC-L19\n处理分歧并形成裁定稿" as L19
+  usecase "UC-L20\n记录专家裁决" as L20
+  usecase "UC-L21\n确认定稿" as L21
+}
+R0 -- L13
+R0 -- L14
+R1 -- L15
+R0 -- L16
+R0 -- L17
+R1 -- L18
+R1 -- L19
+R0 -- L19
+R1 -- L20
+R1 -- L21
+@enduml

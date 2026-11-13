@@ -1,0 +1,28 @@
+﻿@startuml
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Microsoft YaHei
+actor "已登录教学用户" as R0
+actor "班级成员" as R1
+actor "老师" as R2
+actor "班级负责人" as R3
+rectangle "法律论证标注与教学支持系统" {
+  usecase "UC-T01\n创建班级" as T01
+  usecase "UC-T02\n加入班级" as T02
+  usecase "UC-T03\n切换班级" as T03
+  usecase "UC-T04\n管理班级成员与身份" as T04
+  usecase "UC-T05\n导入教学文档" as T05
+  usecase "UC-T16\n修订教学文档" as T16
+  usecase "UC-T17\n删除未引用的教学文档" as T17
+  usecase "UC-T06\n制作标准答案" as T06
+}
+R0 -- T01
+R0 -- T02
+R1 -- T03
+R2 -- T04
+R3 -- T04
+R2 -- T05
+R2 -- T16
+R2 -- T17
+R2 -- T06
+@enduml

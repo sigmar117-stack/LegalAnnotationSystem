@@ -1,0 +1,20 @@
+﻿@startuml
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Microsoft YaHei
+actor "老师" as R0
+rectangle "法律论证标注与教学支持系统" {
+  usecase "UC-T07\n配置练习" as T07
+  usecase "UC-T19\n发布练习" as T19
+  usecase "UC-T08\n调整已发布练习" as T08
+  usecase "UC-T18\n提前结束练习" as T18
+  usecase "UC-T09\n发布练习答案" as T09
+  usecase "UC-T20\n预览与试做练习" as T20
+}
+R0 -- T07
+R0 -- T19
+R0 -- T08
+R0 -- T18
+R0 -- T09
+R0 -- T20
+@enduml
