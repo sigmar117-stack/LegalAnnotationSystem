@@ -1,12 +1,20 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { createOrganization, joinOrganization } from '../api/organization.js'
+import OrganizationHome from '../organization/OrganizationHome.vue'
 import { currentSession, login, logout, register } from '../api/session.js'
 
 const { system } = defineProps({ system: String })
 const formal = system === 'formal'
 const group = formal ? '团体' : '班级'
 const account = ref(null)
-const selected = ref(null)
+const route = useRoute()
+const router = useRouter()
+const selected = computed(() => account.value?.organizations.find(org => org.id === route.query.org))
+const operation = ref('')
+const value = ref('')
+const restoring = ref(true)
 const applying = ref(false)
 const pending = ref(false)
 const error = ref('')
@@ -23,15 +31,45 @@ async function run(action) {
   try {
     await action()
   } catch (cause) {
+    if (cause.status === 401 && account.value) return expired()
     error.value = cause instanceof TypeError ? '无法连接服务器，请检查网络。' : cause.message
   } finally {
     pending.value = false
   }
 }
 
-onMounted(() => run(async () => {
+onMounted(async () => {
+  await run(refresh)
+  restoring.value = false
+})
+
+async function refresh() {
   account.value = await currentSession(system)
-}))
+  if (!account.value || !selected.value) await router.replace({ query: {} })
+}
+
+function openForm(mode) {
+  operation.value = mode
+  value.value = error.value = notice.value = ''
+}
+
+function manage() {
+  if (!value.value) return
+  run(async () => {
+    const adding = operation.value === '创建'
+    if (adding) await createOrganization(system, value.value)
+    else await joinOrganization(system, value.value)
+    openForm('')
+    notice.value = adding ? group + '已创建。' : formal ? '入团申请已提交，等待团体管理员审核。' : '已加入班级。'
+    await refresh()
+  })
+}
+
+function expired() {
+  account.value = null
+  error.value = '登录已失效，请重新登录。'
+  router.replace({ query: {} })
+}
 
 function submit() {
   run(async () => {
@@ -56,32 +94,47 @@ function toggleForm() {
 function signOut() {
   run(async () => {
     await logout(system)
-    selected.value = null
+    await router.replace({ query: {} })
+    openForm('')
     account.value = null
   })
 }
 </script>
 
 <template>
-  <main class="account">
-    <section v-if="account" class="org-box">
-      <h1>选择{{ group }}</h1>
-      <div class="row">
-        <span>{{ account.name }}</span>
+  <p v-if="restoring" class="account muted">正在读取账号…</p>
+  <OrganizationHome v-else-if="selected" :key="selected.id" :system="system" :account="account"
+    :org="selected" @expired="expired" @sign-out="signOut" @manage="openForm">
+    <p v-if="error" role="alert">{{ error }}</p>
+  </OrganizationHome>
+  <main v-else class="account">
+    <section v-if="account">
+      <div class="titlebar">
+        <h1>选择{{ group }}</h1>
         <button class="link" :disabled="pending" @click="signOut">退出登录</button>
       </div>
-      <p v-if="!account.organizations.length">还没有加入任何{{ group }}。</p>
-      <ul v-else>
-        <li v-for="org in account.organizations" :key="org.id">
-          <button class="org row" :aria-pressed="selected === org" @click="selected = org">
-            <span>{{ org.name }}</span>
-            <span v-if="selected === org">已选择</span>
-          </button>
-        </li>
-      </ul>
-      <p v-if="selected">当前身份：{{ selected.roles.join('、') }}</p>
+      <div class="box">
+        <div class="box-head"><strong>{{ account.name }}</strong>
+          <button class="link refresh" :disabled="pending" @click="run(refresh)">刷新</button>
+        </div>
+        <RouterLink v-for="org in account.organizations" :key="org.id" class="org row"
+          :to="{ query: { org: org.id } }" @click="openForm('')">
+          <strong>{{ org.name }}</strong><small class="muted">{{ org.roles.join('、') || '成员' }}</small>
+        </RouterLink>
+        <p v-if="!account.organizations.length" class="org muted">还没有加入{{ group }}。</p>
+      </div>
+      <div class="row org-actions">
+        <button class="btn" @click="openForm('加入')">加入{{ group }}</button>
+        <button class="btn primary" @click="openForm('创建')">创建{{ group }}</button>
+      </div>
+      <form v-if="operation" @submit.prevent="manage">
+        <label>{{ operation === '创建' ? group + '名称' : formal ? '身份码' : '班级码' }}
+          <input v-model.trim="value" required autocomplete="off">
+        </label>
+        <button class="btn primary" :disabled="pending || !value">{{ operation === '创建' ? '确认创建' : formal ? '提交入团申请' : '确认加入' }}</button>
+        <button class="link" type="button" :disabled="pending" @click="openForm('')">取消</button>
+      </form>
     </section>
-
     <template v-else>
       <h1>{{ applying ? '申请标注账号' : formal ? '登录正式标注系统' : '登录教学系统' }}</h1>
       <form @submit.prevent="submit">
