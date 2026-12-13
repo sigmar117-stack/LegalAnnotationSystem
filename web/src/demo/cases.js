@@ -55,9 +55,12 @@ const samples = [
 ]
 
 export function exampleTasks() {
-  return samples.map(([id, title, number, group, lines, tags]) => ({
-    id, title, number: '（2025）' + number + '号', group, lines,
-    starred: [28, 24].includes(id), submitted: tags.length === lines.length,
-    marks: tags.map((type, line) => ({ line, start: 0, end: lines[line].length, type })),
-  }))
+  return samples.map(([id, title, number, group, lines, tags]) => {
+    const marks = tags.map((type, line) => ({ line, start: 0, end: lines[line].length, type }))
+    return {
+      id, title, number: '（2025）' + number + '号', group, lines,
+      starred: [28, 24].includes(id), submitted: tags.length === lines.length,
+      marks, support: id === 28 ? [marks[1], marks[2], marks[3]] : [],
+    }
+  })
 }
