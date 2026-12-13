@@ -1,0 +1,48 @@
+# 法律论证标注与教学支持系统前端
+
+使用 Vue 3、Vue Router 和 Vite。原有静态原型保留在仓库的 `prototype/`。
+
+在仓库根目录运行以下命令。推荐 Node.js 22.12+ 或 24。
+
+```sh
+npm --prefix web ci
+npm --prefix web run dev
+```
+
+打开终端显示的本地地址。首页选择标注系统或教学系统，分别进入 `/#/formal` 和 `/#/teaching`。两者共用登录表单，正式标注另有注册申请。登录后可以选择已有团体或班级并查看当前身份。本次开发到组织选择为止。
+
+## 联调约定
+
+开发服务器将 `/api` 转发到 `http://localhost:8080`。后端还未合入，以下为前端拟用的会话接口。服务未启动时，登录页提示服务不可用。页面不使用原型的演示账号和本地数据。
+
+路径前缀为 `/api/formal` 或 `/api/teaching`，浏览器使用同源会话 Cookie。
+
+- `POST /sessions` 提交 `{ email, password }`，返回当前用户。
+- `GET /sessions/current` 刷新后恢复当前用户。未登录时返回 401。
+- `DELETE /sessions/current` 退出，成功可返回 204。
+- 仅正式标注支持 `POST /registrations`，提交 `{ name, email, unit }`，成功表示已受理。
+
+登录和恢复会话的响应示例
+
+```json
+{
+  "ok": true,
+  "data": {
+    "name": "甲",
+    "organizations": [
+      { "id": "G1", "name": "一组", "roles": ["标注员"] }
+    ]
+  }
+}
+```
+
+业务失败使用对应的 HTTP 错误状态和 `{ "ok": false, "message": "邮箱或密码错误" }`。开发联调时如字段有调整，统一在 `src/api/session.js` 对接。
+
+## 检查与构建
+
+```sh
+npm --prefix web test
+npm --prefix web run build
+```
+
+接口测试使用 Node 内置测试工具模拟 HTTP 响应。生产构建在 `web/dist/`，部署时由同一站点提供静态文件与 `/api`。
