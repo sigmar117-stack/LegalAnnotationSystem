@@ -1,3 +1,4 @@
+import { newId } from '../id.js'
 import { request } from './request.js'
 
 export const workKinds = {
@@ -20,7 +21,7 @@ export function workspace(scope, kind, workId) {
   let lastRequest
   async function write(url, method, payload) {
     const key = url + JSON.stringify(payload)
-    if (key !== lastRequest?.key) lastRequest = { key, requestId: crypto.randomUUID() }
+    if (key !== lastRequest?.key) lastRequest = { key, requestId: newId() }
     const result = await request(url, method, { ...payload, requestId: lastRequest.requestId })
     lastRequest = null
     return result

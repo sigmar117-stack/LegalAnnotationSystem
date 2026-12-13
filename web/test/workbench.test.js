@@ -68,3 +68,19 @@ test('裁定稿冲突不覆盖本地内容，同一请求复用编号，定稿�
   assert.equal(calls[2].reviewRev, 2)
   assert.equal(calls[2].sourceSetRev, 3)
 })
+
+test('没有 randomUUID 时也能建立元素、关系并保存', async t => {
+  const provider = globalThis.crypto
+  t.mock.method(provider, 'randomUUID', () => { throw Error('不支持 randomUUID') })
+  const doc = makeDoc()
+  setElement(doc, 3, 5, 'SF')
+  setElement(doc, 5, 7, 'GF')
+  const relation = addRelation(doc.snapshot, 'S(P1, P2)')
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const body = JSON.parse(options.body)
+    const ids = [...body.snapshot.elements.map(e => e.id), relation, body.requestId]
+    assert.equal(new Set(ids).size, 4)
+    return Response.json({ ok: true, data: { draftRev: 1 } })
+  })
+  assert.equal(await workspace('formal/teams/G1', 'annotation', 'A1').save(doc), 1)
+})

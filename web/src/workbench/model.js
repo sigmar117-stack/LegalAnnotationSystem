@@ -1,3 +1,4 @@
+import { newId } from '../id.js'
 export const types = {
   SF: '个别事实判断', GF: '一般事实判断', SM: '个别规范判断',
   'SM-C': '合同及合同解释', 'GM-L': '法律条文', 'GM-I': '法律解释',
@@ -36,7 +37,7 @@ export function setElement(doc, start, end, type, id) {
   if (elements.some(e => e.id !== id && e.start < end && start < e.end))
     throw Error('与已有标注重叠，请先调整范围。')
   const code = codeOf(type)
-  const item = { id: id || crypto.randomUUID(), start, end, code, sub: type === code ? null : type }
+  const item = { id: id || newId(), start, end, code, sub: type === code ? null : type }
   if (id && !isProposition(item) && affected(relations, id).length)
     throw Error('先调整引用该命题的关系，再改为非命题。')
   if (id) Object.assign(elements.find(e => e.id === id), item)

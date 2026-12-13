@@ -1,3 +1,4 @@
+import { newId } from '../id.js'
 import { isProposition } from './model.js'
 
 export const kinds = { S: '支持', A: '反对', J: '组合', M: '匹配', I: '同一' }
@@ -53,7 +54,7 @@ export function addRelation(snapshot, expression) {
       r.kind === tree.t && r.args.length === args.length &&
       r.args.every((a, i) => a.id === args[i].id && a.op === args[i].op))
     if (exists) return { op: 'relation', id: exists.relationId }
-    const relationId = crypto.randomUUID()
+    const relationId = newId()
     additions.push({ relationId, kind: tree.t, args })
     return { op: 'relation', id: relationId }
   }

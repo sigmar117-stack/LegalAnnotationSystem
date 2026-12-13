@@ -1,4 +1,5 @@
 <script setup>
+import { newId } from '../id.js'
 import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { RefreshCw, Search } from '@lucide/vue'
 import { request } from '../api/request.js'
@@ -37,7 +38,7 @@ async function changeState(record) {
   if (!window.confirm((formal ? '确认启动' : '提前结束后将停止提交，确认结束') + '《' + record.name + '》？')) return
   busy.value = true
   try {
-    await request(scope + '/' + path, 'POST', { requestId: crypto.randomUUID() })
+    await request(scope + '/' + path, 'POST', { requestId: newId() })
     await reload()
   } catch (e) {
     if (e.status === 401) emit('expired')
