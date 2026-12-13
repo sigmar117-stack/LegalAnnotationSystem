@@ -1,10 +1,13 @@
 <script setup>
 import { ArrowRight, BookOpen, ChevronRight, GraduationCap, Layers, Users } from '@lucide/vue'
+const showDemo = import.meta.env.DEV || import.meta.env.MODE === 'showcase'
 </script>
 
 <template>
   <main class="centered">
-    <div class="titlebar"><h1>工作区</h1></div>
+    <div class="titlebar"><h1>工作区</h1>
+      <RouterLink v-if="showDemo" to="/demo" class="btn">查看交互示例 <ArrowRight /></RouterLink>
+    </div>
     <div class="split">
       <section class="box">
         <h2 class="box-head"><Layers />选择系统</h2>
