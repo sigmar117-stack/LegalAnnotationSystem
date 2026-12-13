@@ -35,6 +35,7 @@ function pick() {
   const sel = window.getSelection()
   if (sel.isCollapsed) return
   const range = sel.getRangeAt(0)
+  if (!article.value.contains(range.startContainer)) return
   const row = range.startContainer
   const paragraph = (row.nodeType === Node.TEXT_NODE ? row.parentElement : row).closest('[data-line]')
   clearPanel()
@@ -73,7 +74,6 @@ function tag(type) {
 }
 
 function focusMark(mark) {
-  if (!window.getSelection().isCollapsed) return
   clear()
   active.value = mark
   line.value = mark.line
@@ -116,16 +116,21 @@ function keys(e) {
   }
 }
 
+function touchSelection() {
+  if (article.value && window.matchMedia('(pointer: coarse)').matches) pick()
+}
 function dismissToolbar() {
   if (selection.value) clear()
 }
 onMounted(() => {
   window.addEventListener('keydown', keys)
   window.addEventListener('scroll', dismissToolbar)
+  document.addEventListener('selectionchange', touchSelection)
 })
 onUnmounted(() => {
   window.removeEventListener('keydown', keys)
   window.removeEventListener('scroll', dismissToolbar)
+  document.removeEventListener('selectionchange', touchSelection)
 })
 </script>
 
@@ -158,7 +163,7 @@ onUnmounted(() => {
               <span class="line-number">{{ i + 1 }}</span>
               <p :data-line="i"><template v-for="(part, n) in parts" :key="n"><mark
                 v-if="part.mark" :title="label(part.mark)" :class="[part.mark.type.slice(0, 2), { faded: !matches(part.mark), chosen: active === part.mark }]"
-                @click="focusMark(part.mark)">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></p>
+                @click="!selection && focusMark(part.mark)">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></p>
             </div>
           </article>
           <div v-else-if="view === '标注清单'">
@@ -209,7 +214,7 @@ onUnmounted(() => {
           <p v-if="!task.marks.length">暂无标注</p>
         </section>
         <section v-if="relation"><h2>论证关系</h2><button class="link" @click="clear(); view = '论证图'"><GitFork /><code>{{ relation.label }}</code></button></section>
-        <section v-if="!task.submitted" class="muted">划选文字添加标注，点击已标文字可修改类型。<p><kbd>J</kbd> 下一段　<kbd>K</kbd> 上一段</p></section>
+        <section v-if="!task.submitted" class="muted">划选文字添加标注，点击已标文字可修改类型。<p><kbd>J</kbd> 下一段　<kbd>K</kbd> 上一段</p><p>示例修改仅在当前页面保留，可导出 JSON。</p></section>
       </aside>
     </div>
     <div v-if="selection" class="choices" :style="toolbar" @mousedown.prevent>

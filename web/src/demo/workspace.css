@@ -4,6 +4,11 @@
 .quick { margin-left: auto; width: 224px; justify-content: flex-start; font-weight: 400; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; background: #def0ff; border: 1px solid #bad8ee; color: #21547e; display: grid; place-items: center; }
 .help { padding: 20px; color: inherit; width: min(380px, 95%); }
+.finder { width: min(560px, 96%); }
+.finder input { width: 100%; }
+.finder a { display: block; padding: 10px 6px; border-radius: 6px; }
+.finder a:hover { background: var(--soft); }
+.finder .row { margin-bottom: 12px; }
 .help::backdrop { background: #1f232850; }
 .help p, .guide p { margin-top: 16px; }
 .guide { max-width: 820px; }
@@ -53,7 +58,8 @@
   .task-layout { flex-direction: column; min-height: 0; }
   .task-main { width: 100%; padding: 16px; }
   .side { width: 100%; border-right: none; border-bottom: 1px solid var(--line); }
-  .quick, .project span, .amount { display: none; }
+  .quick { width: 32px; padding: 0; justify-content: center; }
+  .quick span, .project span, .amount { display: none; }
   .top .pill { margin-right: auto; }
   .project { font-size: 13px; }
   .task-row { padding: 12px 10px; grid-template-columns: 16px 1fr auto; gap: 6px; }
@@ -62,4 +68,5 @@
   .list-controls button { gap: 4px; }
   .list-controls svg { display: none; }
 }
-@media (max-width: 380px) { .avatar { display: none; } }
+@media (max-width: 410px) { .avatar { display: none; } }
+@media (max-width: 352px) { .top .logo { display: none; } }
