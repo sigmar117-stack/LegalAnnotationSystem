@@ -1,0 +1,70 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { workspace } from '../src/api/workspace.js'
+import { setElement, suggest, removeElement, affected } from '../src/workbench/model.js'
+import { addRelation, expand, print, parse } from '../src/workbench/relations.js'
+import { layout } from '../src/workbench/graph.js'
+
+function makeDoc() {
+  const text = '序𠀀甲。甲。乙。丙。丁。'
+  return { text, reasonStart: 3, reasonEnd: text.length, draftRev: 0, layout: {},
+    snapshot: { elements: [], relations: [] } }
+}
+
+test('全文 UTF-16 定位第二处相同文字，插入命题只改序号，非命题不参与关系', () => {
+  const doc = makeDoc()
+  const { snapshot } = doc
+  assert.equal(suggest(doc.text, 3, doc.reasonEnd)[1].start, 5)
+  const second = setElement(doc, 5, 7, 'SF')
+  setElement(doc, 7, 9, 'SM-C')
+  addRelation(snapshot, 'S(P1,P2)')
+  const first = setElement(doc, 3, 5, 'IS')
+  assert.equal(snapshot.elements[0].seq, null)
+  setElement(doc, 3, 5, 'GM-L', first)
+  assert.equal(snapshot.relations[0].args[0].id, second)
+  assert.equal(print(expand(snapshot)[0].tree), 'S(P2, P3)')
+  assert.throws(() => setElement(doc, 5, 6, 'SF'), /重叠/)
+  assert.throws(() => setElement(doc, 5, 7, 'JD', second), /引用/)
+  removeElement(snapshot, second, first)
+  assert.equal(print(expand(snapshot)[0].tree), 'S(P1, P2)')
+})
+
+test('嵌套反对指向支持节点，组合匹配共用图元，删除端点列出间接影响', () => {
+  const doc = makeDoc()
+  const s = doc.snapshot
+  for (const { start, end } of suggest(doc.text, 3, doc.reasonEnd)) setElement(doc, start, end, 'SF')
+  addRelation(s, 'A(P3, S(P1, P2))')
+  assert.throws(() => addRelation(s, 'S(J(P1,P2),P6)'), /P6/)
+  assert.equal(s.relations.length, 2)
+  const graph = layout([], expand(s))
+  assert.ok(graph.edges.some(e => e.a.rel === 'hollow' && e.b.rel === 'solid'))
+  assert.equal(affected(s.relations, s.elements[0].id).length, 2)
+  removeElement(s, s.elements[0].id)
+  assert.equal(s.relations.length, 0)
+  addRelation(s, 'm(j(1, 2), P3)')
+  const match = layout([], expand(s))
+  assert.equal(match.nodes.filter(n => n.rel === 'plus').length, 1)
+  assert.equal(print(expand(s)[1].tree), 'M(J(P1, P2), P3)')
+  assert.throws(() => parse('I(1,1)'), /重复/)
+  assert.throws(() => parse('A(1)'), /两项/)
+})
+
+test('裁定稿冲突不覆盖本地内容，同一请求复用编号，定稿使用更新的修订号', async t => {
+  const doc = { ...makeDoc(), sourceSetRev: 3, sources: [] }
+  const api = workspace('formal/teams/G1', 'review', 'TI1')
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    calls.push({ path, ...JSON.parse(options.body) })
+    if (calls.length === 1) return Response.json({ message: '冲突', currentRev: 1 }, { status: 409 })
+    return Response.json({ ok: true, data: { reviewRev: 2 } })
+  })
+  await assert.rejects(api.save(doc), e => e.status === 409 && e.currentRev === 1)
+  assert.equal(doc.draftRev, 0)
+  doc.draftRev = await api.save(doc)
+  await api.submit(doc)
+  assert.equal(calls[0].requestId, calls[1].requestId)
+  assert.notEqual(calls[1].requestId, calls[2].requestId)
+  assert.equal(calls[2].path, '/api/formal/teams/G1/task-items/TI1/final')
+  assert.equal(calls[2].reviewRev, 2)
+  assert.equal(calls[2].sourceSetRev, 3)
+})
