@@ -86,6 +86,7 @@ onUnmounted(() => {
       <RouterLink to="/demo" :aria-current="!starred && !guide ? 'page' : 'false'" @click="status = 'open'"><ClipboardList />我的任务 <span class="count">{{ tasks.filter(filters.open.match).length }}</span></RouterLink>
       <RouterLink to="/demo?tab=stars" :aria-current="starred ? 'page' : 'false'" @click="status = 'open'"><Star />我的收藏</RouterLink>
       <RouterLink to="/demo?tab=guide" :aria-current="guide ? 'page' : 'false'"><BookOpen />标注指南</RouterLink>
+      <RouterLink to="/demo/workbench"><ListFilter />标注工作台</RouterLink>
     </nav>
   </header>
   <dialog ref="finder" class="help box finder">
