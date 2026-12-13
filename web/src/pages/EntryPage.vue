@@ -1,19 +1,29 @@
+<script setup>
+import { ArrowRight, BookOpen, ChevronRight, GraduationCap, Layers, Users } from '@lucide/vue'
+</script>
+
 <template>
-  <section aria-labelledby="entry-title">
-    <h1 id="entry-title">选择系统</h1>
-    <div class="entries">
-      <RouterLink to="/formal" class="entry formal">
-        <span class="number">01 / 研究团体</span>
-        <h2>标注系统</h2>
-        <p>分配裁判文书，独立标注论证结构，比对各份标注并确认定稿。</p>
-        <span class="enter">进入标注系统 <span aria-hidden="true">→</span></span>
-      </RouterLink>
-      <RouterLink to="/teaching" class="entry">
-        <span class="number">02 / 教师与学生</span>
-        <h2>教学系统</h2>
-        <p>在班级中布置或完成练习，提交后对照已公布的答案，查看相似率。</p>
-        <span class="enter">进入教学系统 <span aria-hidden="true">→</span></span>
-      </RouterLink>
+  <main class="centered">
+    <div class="titlebar"><h1>工作区</h1></div>
+    <div class="split">
+      <section class="box">
+        <h2 class="box-head"><Layers />选择系统</h2>
+        <RouterLink to="/formal" class="system-row">
+          <BookOpen />
+          <div><strong>正式标注</strong><p>进入研究团体，领取文书、标注论证关系或比对定稿。</p></div>
+          <ChevronRight />
+        </RouterLink>
+        <RouterLink to="/teaching" class="system-row">
+          <GraduationCap />
+          <div><strong>教学练习</strong><p>进入班级，布置练习、提交作答或查看已公布的答案。</p></div>
+          <ChevronRight />
+        </RouterLink>
+      </section>
+      <aside class="about">
+        <h2><Users />账号与身份</h2>
+        <p>两个系统分别登录。标注权限由团体管理员分配，班级成员使用教学账号。</p>
+        <RouterLink to="/formal" class="link">前往正式标注 <ArrowRight /></RouterLink>
+      </aside>
     </div>
-  </section>
+  </main>
 </template>
