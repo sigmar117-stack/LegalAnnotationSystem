@@ -29,6 +29,7 @@ export function suggest(text, start, end) {
 
 export function setElement(doc, start, end, type, id) {
   const { elements, relations } = doc.snapshot
+  if (!Number.isInteger(start) || !Number.isInteger(end)) throw Error('请填写起点和终点。')
   if (start < doc.reasonStart || end > doc.reasonEnd || end <= start || !doc.text.slice(start, end).trim())
     throw Error('请选择裁判理由范围内的文字。')
   if ([start, end].some(i => /[\uDC00-\uDFFF]/.test(doc.text[i]))) throw Error('边界不能切开一个汉字。')

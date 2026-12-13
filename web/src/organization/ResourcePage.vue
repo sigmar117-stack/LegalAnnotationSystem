@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { RefreshCw, Search } from '@lucide/vue'
 import { request } from '../api/request.js'
+import { workKinds } from '../api/workspace.js'
 import { pages } from './navigation.js'
 
 const { scope, page, roles } = defineProps({ scope: String, page: String, roles: Array })
@@ -45,6 +46,8 @@ async function reload() {
     loading.value = false
   }
 }
+const work = workKinds[page]
+defineExpose({ reload })
 onMounted(reload)
 </script>
 
@@ -60,7 +63,9 @@ onMounted(reload)
     <p v-if="loading" class="resource-empty">正在读取…</p>
     <p v-else-if="!filtered.length" class="resource-empty">{{ term ? '没有匹配的记录。' : '暂无记录。' }}</p>
     <div v-for="row in filtered" :key="row.item" class="resource-line">
-      <div><strong>{{ row.title }}</strong><p class="muted">{{ row.detail }}</p></div>
+      <div>
+        <RouterLink v-if="work" class="link" :to="{ query: { ...$route.query, work: row.item[work.key] } }"><strong>{{ row.title }}</strong></RouterLink>
+        <strong v-else>{{ row.title }}</strong><p class="muted">{{ row.detail }}</p></div>
       <small class="muted">{{ row.status }}</small>
     </div>
   </div>
