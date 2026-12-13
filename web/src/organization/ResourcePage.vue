@@ -1,12 +1,49 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { RefreshCw, Search } from '@lucide/vue'
 import { request } from '../api/request.js'
 import { workKinds } from '../api/workspace.js'
+import DocumentForm from './DocumentForm.vue'
+import PublishForm from './PublishForm.vue'
+import './forms.css'
 import { pages } from './navigation.js'
 
 const { scope, page, roles } = defineProps({ scope: String, page: String, roles: Array })
 const emit = defineEmits(['expired'])
+const ResultsPanel = defineAsyncComponent(() => import('./ResultsPanel.vue'))
+const formOpen = ref(false)
+const item = ref(null)
+const busy = ref(false)
+const notice = ref('')
+const create = {
+  documents: roles.some(r => ['最高管理', '管理员', '老师'].includes(r)) ? '导入文书' : '',
+  tasks: '新建任务', exercises: '布置练习',
+}[page]
+
+function open(record = null) {
+  item.value = record
+  formOpen.value = true
+  notice.value = ''
+}
+async function done() {
+  formOpen.value = false
+  notice.value = { documents: '文书已入库。', exercises: '练习已发布。', tasks: '任务已创建。' }[page]
+  await reload()
+}
+async function changeState(record) {
+  const formal = page === 'tasks'
+  const path = formal ? 'tasks/' + encodeURIComponent(record.taskId) + '/start'
+    : 'exercises/' + encodeURIComponent(record.exerciseId) + '/close'
+  if (!window.confirm((formal ? '确认启动' : '提前结束后将停止提交，确认结束') + '《' + record.name + '》？')) return
+  busy.value = true
+  try {
+    await request(scope + '/' + path, 'POST', { requestId: crypto.randomUUID() })
+    await reload()
+  } catch (e) {
+    if (e.status === 401) emit('expired')
+    else error.value = e.message
+  } finally { busy.value = false }
+}
 const sources = {
   documents: 'documents', members: 'members', tasks: 'tasks', assignments: 'assignments',
   reviews: 'reviews?status=pending', finals: 'reviews?status=final', exports: 'exports',
@@ -54,19 +91,35 @@ onMounted(reload)
 <template>
   <div class="row">
     <h1>{{ pages[page] }}</h1>
-    <button class="btn" :disabled="loading" @click="reload"><RefreshCw />刷新</button>
+    <div class="row actions">
+      <button class="btn" :disabled="loading || formOpen" @click="reload"><RefreshCw />刷新</button>
+      <button v-if="create && !formOpen" class="btn primary" @click="open()">{{ create }}</button>
+    </div>
   </div>
-  <label class="resource-search"><Search /><input v-model="term" type="search" :placeholder="'搜索' + pages[page]" /></label>
-  <p v-if="error" role="alert">{{ error }}</p>
-  <div v-else class="box">
-    <div class="box-head"><strong>{{ pages[page] }}</strong><span class="muted">{{ filtered.length }} 条</span></div>
-    <p v-if="loading" class="resource-empty">正在读取…</p>
-    <p v-else-if="!filtered.length" class="resource-empty">{{ term ? '没有匹配的记录。' : '暂无记录。' }}</p>
-    <div v-for="row in filtered" :key="row.item" class="resource-line">
-      <div>
-        <RouterLink v-if="work" class="link" :to="{ query: { ...$route.query, work: row.item[work.key] } }"><strong>{{ row.title }}</strong></RouterLink>
-        <strong v-else>{{ row.title }}</strong><p class="muted">{{ row.detail }}</p></div>
-      <small class="muted">{{ row.status }}</small>
+  <p v-if="notice" role="status">{{ notice }}</p>
+  <template v-if="formOpen">
+    <DocumentForm v-if="page === 'documents'" :scope="scope" :item="item" @expired="emit('expired')" @close="formOpen = false" @done="done" />
+    <ResultsPanel v-else-if="['grades','statistics'].includes(page)" :scope="scope" :item="item" :teacher="page === 'statistics'"
+      @expired="emit('expired')" @close="formOpen = false" />
+    <PublishForm v-else :scope="scope" :formal="page === 'tasks'" @expired="emit('expired')" @close="formOpen = false" @done="done" />
+  </template>
+  <div v-show="!formOpen">
+    <label class="resource-search"><Search /><input v-model="term" type="search" :placeholder="'搜索' + pages[page]" /></label>
+    <p v-if="error" role="alert">{{ error }}</p>
+    <div v-else class="box">
+      <div class="box-head"><strong>{{ pages[page] }}</strong><span class="muted">{{ filtered.length }} 条</span></div>
+      <p v-if="loading" class="resource-empty">正在读取…</p>
+      <p v-else-if="!filtered.length" class="resource-empty">{{ term ? '没有匹配的记录。' : '暂无记录。' }}</p>
+      <div v-for="row in filtered" :key="row.item" class="resource-line">
+        <div>
+          <RouterLink v-if="work" class="link" :to="{ query: { ...$route.query, work: row.item[work.key] } }"><strong>{{ row.title }}</strong></RouterLink>
+          <button v-else-if="['documents','grades','statistics'].includes(page)" class="link" @click="open(row.item)"><strong>{{ row.title }}</strong></button>
+          <strong v-else>{{ row.title }}</strong><p class="muted">{{ row.detail }}</p></div>
+        <small class="muted">{{ row.status }}</small>
+        <button v-if="page === 'tasks' && row.item.canStart" class="btn" :disabled="busy" @click="changeState(row.item)">启动任务</button>
+        <button v-if="page === 'exercises' && !row.item.closedAt" class="btn" :disabled="busy" @click="changeState(row.item)">提前结束</button>
+        <a v-if="page === 'exports'" class="link" :href="'/api/' + scope + '/exports/' + encodeURIComponent(row.item.exportId) + '/file'">下载</a>
+      </div>
     </div>
   </div>
 </template>
