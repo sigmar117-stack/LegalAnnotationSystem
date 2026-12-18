@@ -1,0 +1,65 @@
+{
+  "purpose": "阶段0正式标注验收样例，全部身份与原文均为合成数据；expected表示预期，尚未执行后端测试",
+  "clock": {
+    "beforeDeadline": "2026-10-20T09:59:59+08:00",
+    "deadline": "2026-10-20T10:00:00+08:00",
+    "afterDeadline": "2026-10-20T10:00:01+08:00"
+  },
+  "teams": [
+    {"id": "G1", "members": [{"id": "M1", "roles": ["ADMIN"]}, {"id": "U1", "roles": ["ANNOTATOR"]}, {"id": "U2", "roles": ["ANNOTATOR"]}, {"id": "U3", "roles": ["ANNOTATOR"]}, {"id": "U4", "roles": ["ANNOTATOR"]}, {"id": "CUR1", "roles": ["CURATOR"]}]},
+    {"id": "G2", "members": [{"id": "U2", "roles": ["ANNOTATOR"]}, {"id": "M2", "roles": ["ADMIN"]}]}
+  ],
+  "revisions": [
+    {"id": "D1V1", "teamId": "G1", "title": "示例文书A", "text": "甲已交货。乙应付款。", "reasonRange": {"start": 0, "end": 10}},
+    {"id": "D2V1", "teamId": "G1", "title": "示例文书B", "text": "甲已收货。甲应付款。", "reasonRange": {"start": 0, "end": 10}},
+    {"id": "D3V1", "teamId": "G2", "title": "示例文书A", "text": "𠀀甲。", "reasonRange": {"start": 0, "end": 4}}
+  ],
+  "task": {
+    "id": "T1",
+    "teamId": "G1",
+    "guideVersion": "v1.2",
+    "deadline": "2026-10-20T10:00:00+08:00",
+    "curatorIds": ["CUR1"],
+    "items": [
+      {"id": "I1", "revisionId": "D1V1", "finalCuratorId": "CUR1", "assignments": [{"id": "A1", "userId": "U1"}, {"id": "A2", "userId": "U2"}]},
+      {"id": "I2", "revisionId": "D2V1", "finalCuratorId": "CUR1", "assignments": [{"id": "B1", "userId": "U1"}, {"id": "B2", "userId": "U3"}]}
+    ]
+  },
+  "approvedDraft": {
+    "assignmentId": "A2",
+    "draftRev": 7,
+    "elementRev": "E2",
+    "snapshot": {
+      "scopeId": "G1", "revisionId": "D1V1", "guideVersion": "v1.2",
+      "elements": [
+        {"id": "e1", "seq": 1, "start": 0, "end": 5, "code": "SF", "sub": null},
+        {"id": "e2", "seq": 2, "start": 5, "end": 10, "code": "SM", "sub": null}
+      ],
+      "relations": [{"relationId": "r1", "kind": "S", "args": [{"op": "proposition", "id": "e1"}, {"op": "proposition", "id": "e2"}]}]
+    }
+  },
+  "scenarios": [
+    {"id": "F01", "phase": 1, "name": "正式任务完整配置", "actor": "M1", "precondition": "T1为DRAFT，正文和指南有效", "operation": "启动T1", "expected": {"http": 200, "stage": "ANNOTATING", "effectiveAssignments": 4}},
+    {"id": "F02", "phase": 1, "name": "单人篇目不能启动正式任务", "actor": "M1", "precondition": "T1为DRAFT，I2仅B1有效", "operation": "启动T1", "expected": {"http": 422, "stage": "DRAFT"}},
+    {"id": "F03", "phase": 1, "name": "跨团体访问", "actor": "M2", "precondition": "同名正文属于G2且M2不属于G1", "operation": "读取G1的A2", "expected": {"http": 403, "protectedData": false}},
+    {"id": "F04", "phase": 1, "name": "个人待办隔离", "actor": "U1", "operation": "列出G1本人指派", "expected": {"http": 200, "assignmentIds": ["A1", "B1"]}},
+    {"id": "F05", "phase": 1, "name": "截止优先级", "actor": "U2", "precondition": "A2指派期限为09:00、I1篇目为09:30、T1任务为10:00，同日同一时区", "operation": "读取A2有效期限", "expected": {"effectiveDeadline": "2026-10-20T09:00:00+08:00"}},
+    {"id": "F06", "phase": 2, "name": "颗粒度复核边界", "actor": "CUR1", "precondition": "切分差异度10%，人工核对通过", "operation": "确认统一切分", "expected": {"cutReview": "PASS", "formalSubmissionCountChange": 0}},
+    {"id": "F07", "phase": 2, "name": "颗粒度差异超过阈值", "actor": "CUR1", "precondition": "切分差异度10.1%", "operation": "提交通过决定后被拒绝，再提交退回决定和理由", "expected": {"passRejected": true, "cutReview": "RETURN", "structuredAnnotationOpen": false}},
+    {"id": "F08", "phase": 2, "name": "旧稿不能提交", "actor": "U2", "precondition": "A2当前稿为7，必要复核通过，未到期", "operation": "提交draftRev=6", "expected": {"http": 409, "code": "DRAFT_CHANGED", "currentRev": 7, "submissionCountChange": 0}},
+    {"id": "F09", "phase": 2, "name": "第一篇交齐仍需等待", "actor": "U2", "precondition": "A1已交，A2为approvedDraft，B1/B2未交，时钟为beforeDeadline", "operation": "提交A2第7版K7", "expected": {"http": 201, "stage": "ANNOTATING", "curationOpen": false, "submissionCountChange": 1}},
+    {"id": "F10", "phase": 2, "name": "全任务最后一份提交", "actor": "U2", "precondition": "A1/B1/B2已交，A2为approvedDraft，时钟为beforeDeadline", "operation": "提交A2第7版K7", "expected": {"http": 201, "stage": "REVIEWING", "submissionCountChange": 1}},
+    {"id": "F11", "phase": 2, "name": "原成功请求可在到期后重放", "actor": "U2", "precondition": "F10已成功，时钟为afterDeadline", "operation": "重发A2第7版K7", "expected": {"http": 200, "sameReceipt": true, "submissionCountChange": 0}},
+    {"id": "F12", "phase": 2, "name": "成功请求号不能换稿复用", "actor": "U2", "precondition": "F10已成功", "operation": "重发A2第8版K7", "expected": {"http": 409, "code": "REQUEST_CONFLICT", "submissionCountChange": 0}},
+    {"id": "F13", "phase": 2, "name": "恰好截止时拒绝新提交", "actor": "U2", "precondition": "A2未交，时钟为deadline", "operation": "提交A2第7版K7", "expected": {"http": 422, "code": "EXPIRED", "submissionCountChange": 0}},
+    {"id": "F14", "phase": 2, "name": "并发交齐", "actor": "U1/U2", "precondition": "B1/B2已交，A1/A2未交且完整，未到期", "operation": "两个数据库连接同时提交A1和A2", "expected": {"httpResponses": [201, 201], "submissionCountChange": 2, "stage": "REVIEWING", "reviewingReceipts": 1}},
+    {"id": "F15", "phase": 2, "name": "保存快照后故障回滚", "actor": "U2", "precondition": "A1/B1/B2已交，A2未交，未到期", "operation": "提交A2时在新增正式稿后模拟进度更新失败", "expected": {"http": 500, "code": "SAVE_FAILED", "submissionCountChange": 0, "stage": "ANNOTATING", "a2Submitted": false}},
+    {"id": "F16", "phase": 3, "name": "候选未开放", "actor": "CUR1", "precondition": "F09已成功，I2仍未交齐", "operation": "查询I1裁定候选", "expected": {"http": 409, "code": "INVALID_STATE", "candidateData": false}},
+    {"id": "F17", "phase": 3, "name": "已定稿篇目不解锁", "actor": "M1", "precondition": "T1为REVIEWING，I1已定稿，I2尚未确定，B2已交", "operation": "对I2将B2改派给U4", "expected": {"stage": "ANNOTATING", "i1FinalLocked": true, "b2SubmissionRetained": true, "sourceSetRevIncreased": true}},
+    {"id": "F18", "phase": 3, "name": "过期候选阻止定稿", "actor": "CUR1", "precondition": "F17后U4交齐，旧I2裁定稿与当前源集合不符", "operation": "以旧sourceSetRev确认I2", "expected": {"http": 409, "code": "SOURCE_CHANGED", "finalCountChange": 0}},
+    {"id": "F19", "phase": 3, "name": "最后一篇定稿", "actor": "CUR1", "precondition": "I1已定稿，I2裁定稿及源版本最新、完整且无未决争议", "operation": "确认I2定稿", "expected": {"stage": "OUTPUT", "finalCount": 2}},
+    {"id": "F20", "phase": 4, "name": "固定定稿导出", "actor": "M1", "precondition": "F19已成功", "operation": "导出I1/I2定稿JSON、CSV及图示", "expected": {"finalCount": 2, "manifestCount": 2, "snapshotMatchesFinal": true, "guideVersionMatches": true}},
+    {"id": "F21", "phase": 4, "name": "跨组织下载被拒绝", "actor": "M2", "precondition": "F20已成功", "operation": "从G2访问G1导出文件", "expected": {"http": 403, "fileBytesReturned": false}},
+    {"id": "F22", "phase": 4, "name": "扩展汉字索引往返", "actor": "U2", "precondition": "在合法G2测试指派中使用D3V1，标注首字𠀀", "operation": "UTF-16区间[0,2)导出为Unicode码点[0,1)，再导回草稿", "expected": {"unicodeLength": 3, "utf16Length": 4, "exportRange": [0, 1], "reimportRange": [0, 2], "createsFinal": false}}
+  ]
+}
