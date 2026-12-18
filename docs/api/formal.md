@@ -33,8 +33,8 @@
 | --- | --- | --- | --- |
 | `POST G/tasks` | name、guideVersion、deadline、defaultCuratorId、curatorIds、items、requestId | taskId、stage、items | 本团管理员 |
 | `POST G/tasks/{id}/start` | requestId | taskId、stage、items | 本团管理员 |
-| `GET G/tasks` | 可选 stage、分页 | tasks、total | 本团有权用户，按身份裁剪 |
-| `GET G/assignments` | 可选状态与分页 | assignments、total | 标注员，仅本人 |
+| `GET G/tasks` | 可选 stage，page 从 1 开始，size 默认 50、最多 200 | tasks、total | 本团有权用户，按身份裁剪 |
+| `GET G/assignments` | 可选 progress，page 从 1 开始，size 默认 50、最多 200 | assignments、total | 标注员，仅本人 |
 | `PATCH G/task-items/{id}/assignments` | add、removeAssignmentIds、deadlineUpdates、requestId | item、assignments、stage、sourceSetRev | 本团管理员且篇目未定稿 |
 
 创建正式任务请求样例（测试身份见 [验收场景](../examples/formal/scenarios.json)）。
@@ -55,6 +55,8 @@
 ```
 
 创建保存 DRAFT。返回任务、篇目、指派标识。启动时重新检查每篇有效独立标注员人数、正文、指南及最终负责人，成功返回 ANNOTATING。`items` 不应重复引用同一正文修订。
+
+查询任务返回任务标题、指南版本、期限、阶段及获准查看的篇目信息。管理员和任务指定裁定员可查看指派进度，标注员仅查看本人有效指派的已启动任务。管理者可查阅失效指派的历史状态。个人任务的 `allowedActions` 在本阶段提供 `VIEW` 和 `EDIT`，仅用于界面入口，根据阶段、提交状态和期限推导。具体工作台保存和相应复核按钮权限随阶段2实现。
 
 每条本人待办返回 `assignmentId`、`taskItemId`、`taskId`、`documentTitle`、`revisionId`、`guideVersion`、`progress`、`effectiveDeadline`、`allowedActions`。个人仅获得自己可见的草稿和文书。管理视图仅按授权显示统计和成员指派，不提供他人未裁定草稿。被移除成员后续不可写入，历史关联继续保留。
 

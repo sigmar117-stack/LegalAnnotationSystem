@@ -1,0 +1,36 @@
+package cn.edu.nju.legal.formal;
+
+import java.time.Instant;
+import java.util.List;
+
+/** MyBatis mapping for the four stage-one tables and mutation receipts. */
+public interface FormalTaskMapper {
+    record TaskKey(String teamId, String taskId) { }
+    record ItemKey(String teamId, String itemId) { }
+    record TaskRow(String id, String teamId, String name, String guideVersion, Instant deadline,
+                   FormalTask.Stage stage, String createdBy, Instant createdAt) { }
+    record ItemRow(String id, String taskId, String revisionId, Instant deadline,
+                   String finalCuratorId, long sourceSetRev, boolean finalized) { }
+    record AssignmentRow(String id, String taskItemId, String userId, Instant deadline,
+                         boolean active, FormalTask.Progress progress, String replacesAssignmentId) { }
+    record CuratorRow(String taskId, String userId) { }
+    record RequestRow(String teamId, String actorId, String operation, String requestId,
+                      String fingerprint, String responseJson) { }
+
+    List<TaskRow> selectTasks(String teamId);
+    String selectTaskIdByItem(ItemKey key);
+    TaskRow lockTask(TaskKey key);
+    List<ItemRow> selectItems(String taskId);
+    List<String> selectCurators(String taskId);
+    List<AssignmentRow> selectAssignments(String taskId);
+    int insertTask(TaskRow row);
+    int insertItem(ItemRow row);
+    int insertCurator(CuratorRow row);
+    int insertAssignment(AssignmentRow row);
+    int updateTask(TaskRow row);
+    int updateItem(ItemRow row);
+    int updateAssignment(AssignmentRow row);
+    int reserveRequest(RequestRow row);
+    RequestRow lockRequest(FormalTaskStore.RequestKey key);
+    int completeRequest(RequestRow row);
+}
