@@ -70,22 +70,22 @@
 
 ## 3. 分阶段复核与个人任务（阶段2）
 
-以下分步接口为正式模块拟提供的细化入口，复用同一套工作台及保存版本机制。与 web、annotation 核对后确定最终路径和快照子结构。
+以下分步接口已在阶段2正式模块实现，复用同一套工作台及保存版本机制。公共规则、鉴权和数据库连接待与 web、annotation、platform 实际工程联调。
 
 | 方法与路径 | 用途和主要字段 | 权限 |
 | --- | --- | --- |
-| `GET G/workspaces/annotation/{assignmentId}` | 返回正文、reasonRange、snapshot、layout、draftRev、phase、allowedActions | 本人有效指派；已交或截止后按授权只读 |
-| `PUT G/workspaces/annotation/{assignmentId}/draft` | expectedRev、requestId、snapshot、layout；返回 draftRev | 本人可编辑指派 |
+| `GET G/workspaces/annotation/{assignmentId}` | 返回 document（revisionId、text、reasonRange）、snapshot、layout、draftRev、phase、phaseContext、returnReason、allowedActions、submission | 本人有效指派；已交或截止后按授权只读 |
+| `PUT G/workspaces/annotation/{assignmentId}/draft` | expectedRev、phaseContext、requestId、snapshot、layout；返回 draftRev | 本人可编辑指派 |
 | `POST G/assignments/{id}/phase-submissions` | phase（CUT/ELEMENT）、draftRev、requestId，冻结该阶段副本 | 本人当前阶段可提交 |
-| `GET G/task-items/{id}/phase-review` | phase、当前轮次；返回同阶段独立稿、phaseSourceRev 和指标 | 有该篇复核权限的裁定员 |
+| `GET G/task-items/{id}/phase-review` | 查询参数 phase；返回 round（含 roundNo、phaseSourceRev）、candidates、ready、metric | 该篇指定复核裁定员 |
 | `POST G/task-items/{id}/phase-review/decisions` | phase、roundNo、phaseSourceRev、decision（PASS/RETURN）、reason、confirmedSnapshot、requestId；返回复核记录及统一版本 | 负责该篇复核的裁定员 |
 | `POST G/assignments/{id}/submissions` | draftRev、requestId；返回正式提交回执 | 本人有效指派，完整阶段已通过 |
 
-工作台 snapshot 使用共同标注样例中的 scopeId、revisionId、guideVersion、elements、relations。布局单独保存。示例（不含真实案件信息）：
+工作台 snapshot 使用共同标注样例中的 scopeId、revisionId、guideVersion、elements、relations。当前正式模块约定个人稿 scopeId 为 assignmentId，统一复核稿 scopeId 为 taskItemId，公共快照适配时确认该语义。首次加载 draftRev=0，保存时原样携带 phaseContext；该令牌随切分／要素通过、退回或有效参与者变化而更新。旧令牌不能继续保存。布局单独保存。示例（不含真实案件信息）：
 
 ```json
 {
-  "scopeId":"G1",
+  "scopeId":"A2",
   "revisionId":"D1V1",
   "guideVersion":"v1.2",
   "elements":[
@@ -97,6 +97,8 @@
 ```
 
 工作台正文为“甲已交货。乙应付款。”，编辑区间 UTF-16 左闭右开，稳定 ID 与显示序号分离。具体关系合法性由 annotation 校验。未完成的草稿允许临时空类型；提交必须完成必要复核和完整校验。
+
+个人工作台 allowedActions 使用 VIEW、SAVE、SUBMIT_PHASE、SUBMIT；当前轮提交之后只读直至复核推进或退回。复核退回显示 returnReason，仍须在新轮保存后才能再交。CUT 通过需颗粒度差异 ≤10%，ELEMENT 的一致性指标暂按 >80% 接入，具体算法、版本由 annotation 提供。确认统一切分时冻结边界与稳定 ID，确认要素后冻结要素类型。分步稿提交首次 201、重放 200；正式提交只在 RELATION 阶段开放。
 
 正式提交请求和返回（对应 V2.4 §4.1、§4.2）：
 

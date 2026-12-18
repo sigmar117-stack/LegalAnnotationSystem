@@ -40,6 +40,10 @@ public record FormalTask(String id, String teamId, String name, String guideVers
         public Assignment withDeadline(Instant updated) {
             return new Assignment(id, userId, updated, active, progress, replacesAssignmentId);
         }
+
+        public Assignment withProgress(Progress updated) {
+            return new Assignment(id, userId, deadline, active, updated, replacesAssignmentId);
+        }
     }
 
     public Instant effectiveDeadline(Item item, Assignment assignment) {

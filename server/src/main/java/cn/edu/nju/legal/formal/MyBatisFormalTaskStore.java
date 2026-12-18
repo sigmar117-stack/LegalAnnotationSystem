@@ -40,6 +40,10 @@ public final class MyBatisFormalTaskStore implements FormalTaskStore {
         return Optional.ofNullable(mapper.selectTaskIdByItem(new ItemKey(teamId, itemId)));
     }
 
+    @Override public Optional<String> findTaskIdByAssignment(String teamId, String assignmentId) {
+        return Optional.ofNullable(mapper.selectTaskIdByAssignment(new AssignmentKey(teamId, assignmentId)));
+    }
+
     @Override public Optional<FormalTask> lockTask(String teamId, String taskId) {
         return Optional.ofNullable(mapper.lockTask(new TaskKey(teamId, taskId))).map(this::load);
     }

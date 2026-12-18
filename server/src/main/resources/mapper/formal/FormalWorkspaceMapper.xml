@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.edu.nju.legal.formal.FormalWorkspaceMapper">
+    <resultMap id="request" type="cn.edu.nju.legal.formal.FormalWorkspaceMapper$RequestRow">
+        <constructor>
+            <arg column="team_id" javaType="java.lang.String"/>
+            <arg column="actor_id" javaType="java.lang.String"/>
+            <arg column="operation" javaType="java.lang.String"/>
+            <arg column="request_id" javaType="java.lang.String"/>
+            <arg column="fingerprint" javaType="java.lang.String"/>
+            <arg column="payload" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+    <select id="selectDraft" resultType="string">
+        SELECT payload FROM formal_draft WHERE assignment_id = #{assignmentId}
+    </select>
+    <insert id="insertDraft">
+        INSERT INTO formal_draft (assignment_id, rev, payload) VALUES (#{assignmentId}, #{rev}, #{payload})
+    </insert>
+    <update id="updateDraft">
+        UPDATE formal_draft SET rev = #{rev}, payload = #{payload}
+        WHERE assignment_id = #{assignmentId} AND rev = #{expectedRev}
+    </update>
+    <select id="selectLatestRound" resultType="string">
+        SELECT payload FROM formal_review_round WHERE task_item_id = #{taskItemId} AND phase = #{phase}
+        ORDER BY round_no DESC LIMIT 1
+    </select>
+    <insert id="insertRound">
+        INSERT INTO formal_review_round (id, task_item_id, phase, round_no, source_rev, status, payload)
+        VALUES (#{id}, #{taskItemId}, #{phase}, #{roundNo}, #{sourceRev}, #{status}, #{payload})
+    </insert>
+    <update id="updateRound">
+        UPDATE formal_review_round SET source_rev = #{sourceRev}, status = #{status}, payload = #{payload}
+        WHERE id = #{id} AND source_rev = #{expectedRev} AND status = #{expectedStatus}
+    </update>
+    <select id="selectPhaseSubmissions" resultType="string">
+        SELECT payload FROM formal_phase_submission WHERE round_id = #{roundId} ORDER BY assignment_id
+    </select>
+    <insert id="insertPhaseSubmission">
+        INSERT INTO formal_phase_submission (id, round_id, assignment_id, payload)
+        VALUES (#{id}, #{roundId}, #{assignmentId}, #{payload})
+    </insert>
+    <select id="selectSubmission" resultType="string">
+        SELECT payload FROM formal_submission WHERE assignment_id = #{assignmentId}
+    </select>
+    <insert id="insertSubmission">
+        INSERT INTO formal_submission (id, assignment_id, element_rev, payload)
+        VALUES (#{id}, #{assignmentId}, #{elementRev}, #{payload})
+    </insert>
+    <insert id="reserveRequest">
+        INSERT INTO formal_workspace_request (team_id, actor_id, operation, request_id, fingerprint)
+        VALUES (#{teamId}, #{actorId}, #{operation}, #{requestId}, #{fingerprint})
+        ON DUPLICATE KEY UPDATE request_id = request_id
+    </insert>
+    <select id="lockRequest" resultMap="request">
+        SELECT team_id, actor_id, operation, request_id, fingerprint, payload
+        FROM formal_workspace_request WHERE team_id = #{teamId} AND actor_id = #{actorId}
+        AND operation = #{operation} AND request_id = #{requestId} FOR UPDATE
+    </select>
+    <update id="completeRequest">
+        UPDATE formal_workspace_request SET payload = #{payload}
+        WHERE team_id = #{teamId} AND actor_id = #{actorId} AND operation = #{operation}
+        AND request_id = #{requestId} AND fingerprint = #{fingerprint} AND payload IS NULL
+    </update>
+</mapper>

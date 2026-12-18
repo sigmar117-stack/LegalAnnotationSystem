@@ -280,6 +280,7 @@ public final class FormalTaskServiceTest {
         }
         @Override public List<FormalTask> findByTeam(String team) { return tasks.values().stream().filter(t -> t.teamId().equals(team)).toList(); }
         @Override public Optional<String> findTaskIdByItem(String team, String itemId) { return findByTeam(team).stream().filter(t -> t.items().stream().anyMatch(i -> i.id().equals(itemId))).map(FormalTask::id).findFirst(); }
+        @Override public Optional<String> findTaskIdByAssignment(String team, String assignmentId) { return findByTeam(team).stream().filter(t -> t.items().stream().flatMap(i -> i.assignments().stream()).anyMatch(a -> a.id().equals(assignmentId))).map(FormalTask::id).findFirst(); }
         @Override public Optional<FormalTask> lockTask(String team, String taskId) { return Optional.ofNullable(tasks.get(taskId)).filter(t -> t.teamId().equals(team)); }
         @Override public void insert(FormalTask task) { tasks.put(task.id(), task); }
         @Override public void update(FormalTask before, FormalTask after) { equal(before, tasks.get(before.id())); tasks.put(after.id(), after); }

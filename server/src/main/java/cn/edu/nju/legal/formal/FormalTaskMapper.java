@@ -7,6 +7,7 @@ import java.util.List;
 public interface FormalTaskMapper {
     record TaskKey(String teamId, String taskId) { }
     record ItemKey(String teamId, String itemId) { }
+    record AssignmentKey(String teamId, String assignmentId) { }
     record TaskRow(String id, String teamId, String name, String guideVersion, Instant deadline,
                    FormalTask.Stage stage, String createdBy, Instant createdAt) { }
     record ItemRow(String id, String taskId, String revisionId, Instant deadline,
@@ -19,6 +20,7 @@ public interface FormalTaskMapper {
 
     List<TaskRow> selectTasks(String teamId);
     String selectTaskIdByItem(ItemKey key);
+    String selectTaskIdByAssignment(AssignmentKey key);
     TaskRow lockTask(TaskKey key);
     List<ItemRow> selectItems(String taskId);
     List<String> selectCurators(String taskId);

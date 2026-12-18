@@ -9,6 +9,10 @@
         SELECT i.task_id FROM formal_task_item i JOIN formal_task t ON t.id = i.task_id
         WHERE t.team_id = #{teamId} AND i.id = #{itemId}
     </select>
+    <select id="selectTaskIdByAssignment" resultType="string">
+        SELECT i.task_id FROM formal_assignment a JOIN formal_task_item i ON i.id = a.task_item_id
+        JOIN formal_task t ON t.id = i.task_id WHERE t.team_id = #{teamId} AND a.id = #{assignmentId}
+    </select>
     <select id="lockTask" resultType="cn.edu.nju.legal.formal.FormalTaskMapper$TaskRow">
         SELECT <include refid="taskColumns"/> FROM formal_task WHERE team_id = #{teamId} AND id = #{taskId} FOR UPDATE
     </select>

@@ -11,6 +11,8 @@ public interface FormalTaskStore {
 
     Optional<String> findTaskIdByItem(String teamId, String itemId);
 
+    Optional<String> findTaskIdByAssignment(String teamId, String assignmentId);
+
     Optional<FormalTask> lockTask(String teamId, String taskId);
 
     void insert(FormalTask task);

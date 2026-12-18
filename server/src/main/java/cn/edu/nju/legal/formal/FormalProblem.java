@@ -4,15 +4,26 @@ package cn.edu.nju.legal.formal;
 public final class FormalProblem extends RuntimeException {
     private final int status;
     private final String code;
+    private final java.util.List<FormalWorkspace.Issue> issues;
+    private final Long currentRev;
 
     public FormalProblem(int status, String code, String message) {
+        this(status, code, message, java.util.List.of(), null);
+    }
+
+    public FormalProblem(int status, String code, String message,
+                         java.util.List<FormalWorkspace.Issue> issues, Long currentRev) {
         super(message);
         this.status = status;
         this.code = code;
+        this.issues = java.util.List.copyOf(issues);
+        this.currentRev = currentRev;
     }
 
     public int status() { return status; }
     public String code() { return code; }
+    public java.util.List<FormalWorkspace.Issue> issues() { return issues; }
+    public Long currentRev() { return currentRev; }
 
     public static FormalProblem forbidden() {
         return new FormalProblem(403, "FORBIDDEN", "当前身份无权访问该资源");

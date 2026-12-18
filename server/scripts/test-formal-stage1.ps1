@@ -9,7 +9,7 @@ $taskTemp = Join-Path ([System.IO.Path]::GetTempPath()) ('formal-stage1-' + [Gui
 try {
     # With no shared Maven dependencies, run the plain-JDK service scenarios.
     $taskSources = @(Get-ChildItem -LiteralPath $taskSourceDir -Filter '*.java' -File |
-        Where-Object Name -ne 'FormalTaskController.java' | ForEach-Object FullName)
+        Where-Object Name -notlike '*Controller.java' | ForEach-Object FullName)
     $taskClasspath = $taskTemp
     if ($DependencyClasspath) {
         $taskClasspath = "$taskTemp;$DependencyClasspath"
@@ -17,16 +17,20 @@ try {
         $taskTests = @(Get-ChildItem -LiteralPath (Split-Path -Parent $taskTest) -Filter '*.java' -File | ForEach-Object FullName)
         & (Join-Path $taskJdk 'javac.exe') -encoding UTF-8 -cp $DependencyClasspath -d $taskTemp @taskSources @taskTests
     } else {
-        & (Join-Path $taskJdk 'javac.exe') -encoding UTF-8 -d $taskTemp @taskSources $taskTest
+        & (Join-Path $taskJdk 'javac.exe') -encoding UTF-8 -d $taskTemp @taskSources $taskTest (Join-Path (Split-Path -Parent $taskTest) 'FormalWorkspaceServiceTest.java')
     }
     if ($LASTEXITCODE -ne 0) { throw 'Formal stage-one compilation failed' }
     & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalTaskServiceTest
     if ($LASTEXITCODE -ne 0) { throw 'Formal stage-one tests failed' }
+    & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalWorkspaceServiceTest
+    if ($LASTEXITCODE -ne 0) { throw 'Formal stage-two tests failed' }
     if ($DependencyClasspath) {
         & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalTaskControllerCheck
         if ($LASTEXITCODE -ne 0) { throw 'Formal HTTP adapter check failed' }
         & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalTaskMapperCheck (Join-Path $taskRepo 'server/src/main/resources/mapper/formal/FormalTaskMapper.xml')
         if ($LASTEXITCODE -ne 0) { throw 'Formal MyBatis mapper check failed' }
+        & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalWorkspaceChecks (Join-Path $taskRepo 'server/src/main/resources/mapper/formal/FormalWorkspaceMapper.xml')
+        if ($LASTEXITCODE -ne 0) { throw 'Formal workspace HTTP and mapper checks failed' }
     }
 } finally {
     $taskResolved = (Resolve-Path -LiteralPath $taskTemp).Path

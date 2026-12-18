@@ -307,7 +307,7 @@ public final class FormalTaskService {
     }
 
     /** Encode data with length framing so delimiters in user text cannot collide. */
-    private static String fingerprint(Object... values) {
+    static String fingerprint(Object... values) {
         String payload = Stream.of(values).map(FormalTaskService::encode).reduce("", String::concat);
         try {
             byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
@@ -321,6 +321,12 @@ public final class FormalTaskService {
     private static String encode(Object value) {
         if (value == null) return "N";
         if (value instanceof List<?> list) return "L" + list.size() + ":" + list.stream().map(FormalTaskService::encode).reduce("", String::concat);
+        if (value instanceof java.util.Map<?, ?> map) {
+            StringBuilder result = new StringBuilder("M").append(map.size()).append(':');
+            map.entrySet().stream().sorted(java.util.Comparator.comparing(e -> e.getKey().toString()))
+                    .forEach(e -> result.append(encode(e.getKey())).append(encode(e.getValue())));
+            return result.toString();
+        }
         if (value.getClass().isRecord()) {
             StringBuilder result = new StringBuilder("R");
             for (var component : value.getClass().getRecordComponents()) {

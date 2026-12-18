@@ -56,3 +56,54 @@ CREATE TABLE IF NOT EXISTS formal_task_request (
     response_json JSON NULL,
     PRIMARY KEY (team_id, actor_id, operation, request_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Stage 2. JSON payloads preserve the versioned snapshot/receipt; indexed columns
+-- enforce ownership, uniqueness and optimistic revision checks.
+CREATE TABLE IF NOT EXISTS formal_draft (
+    assignment_id VARCHAR(64) PRIMARY KEY,
+    rev BIGINT UNSIGNED NOT NULL,
+    payload JSON NOT NULL,
+    CONSTRAINT fk_formal_draft_assignment FOREIGN KEY (assignment_id) REFERENCES formal_assignment(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS formal_review_round (
+    id VARCHAR(64) PRIMARY KEY,
+    task_item_id VARCHAR(64) NOT NULL,
+    phase ENUM('CUT','ELEMENT') NOT NULL,
+    round_no INT UNSIGNED NOT NULL,
+    source_rev BIGINT UNSIGNED NOT NULL,
+    status ENUM('OPEN','PASSED','RETURNED') NOT NULL,
+    payload JSON NOT NULL,
+    UNIQUE KEY uq_formal_round (task_item_id, phase, round_no),
+    CONSTRAINT fk_formal_round_item FOREIGN KEY (task_item_id) REFERENCES formal_task_item(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS formal_phase_submission (
+    id VARCHAR(64) PRIMARY KEY,
+    round_id VARCHAR(64) NOT NULL,
+    assignment_id VARCHAR(64) NOT NULL,
+    payload JSON NOT NULL,
+    UNIQUE KEY uq_formal_phase_submission (round_id, assignment_id),
+    CONSTRAINT fk_formal_phase_round FOREIGN KEY (round_id) REFERENCES formal_review_round(id),
+    CONSTRAINT fk_formal_phase_assignment FOREIGN KEY (assignment_id) REFERENCES formal_assignment(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS formal_submission (
+    id VARCHAR(64) PRIMARY KEY,
+    assignment_id VARCHAR(64) NOT NULL,
+    element_rev VARCHAR(64) NOT NULL,
+    payload JSON NOT NULL,
+    UNIQUE KEY uq_formal_submission_assignment (assignment_id),
+    CONSTRAINT fk_formal_submission_assignment FOREIGN KEY (assignment_id) REFERENCES formal_assignment(id),
+    CONSTRAINT fk_formal_submission_element FOREIGN KEY (element_rev) REFERENCES formal_review_round(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS formal_workspace_request (
+    team_id VARCHAR(128) NOT NULL,
+    actor_id VARCHAR(128) NOT NULL,
+    operation VARCHAR(24) NOT NULL,
+    request_id VARCHAR(128) NOT NULL,
+    fingerprint CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    payload JSON NULL,
+    PRIMARY KEY (team_id, actor_id, operation, request_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

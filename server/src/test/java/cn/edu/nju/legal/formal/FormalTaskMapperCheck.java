@@ -27,6 +27,6 @@ public final class FormalTaskMapperCheck {
         var key = new FormalTaskMapper.TaskKey("G1", "T1");
         var lock = configuration.getMappedStatement(namespace + "lockTask").getBoundSql(key);
         if (!lock.getSql().contains("FOR UPDATE")) throw new AssertionError("Task lock is missing");
-        System.out.println("PASS: MyBatis parsed all 16 mapper statements and checked bound SQL for task insert and task lock");
+        System.out.println("PASS: MyBatis parsed all task mapper statements and checked bound SQL for task insert and task lock");
     }
 }
