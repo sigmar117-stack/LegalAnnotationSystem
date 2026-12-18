@@ -132,6 +132,7 @@ public final class FormalWorkspaceServiceTest {
         boolean failAudit;
         public Set<Role> roles(String team,String actor) {
             if (!"G".equals(team)) return Set.of();
+            if (actor.equals("M")) return Set.of(Role.ADMIN);
             return actor.equals("C") || actor.equals("OTHER") ? Set.of(Role.CURATOR) : Set.of(Role.ANNOTATOR);
         }
         public Optional<Revision> revision(String team,String id) { return Optional.of(new Revision(id,id,true,false)); }
@@ -144,11 +145,15 @@ public final class FormalWorkspaceServiceTest {
     static final class Rules implements FormalAnnotationAccess {
         BigDecimal percent = BigDecimal.TEN;
         boolean reject;
+        FormalReview.DifferenceReport report;
         public Optional<Document> document(String team,String revision) { return Optional.of(new Document(revision,"甲已交货。乙应付款。",new Range(0,10))); }
         public List<Issue> validate(Document d,Snapshot s,Phase p,boolean complete) {
             return reject ? List.of(new Issue("r1","kind","INVALID")) : List.of();
         }
         public Metric compare(Document d,Phase phase,String guide,List<Snapshot> candidates) { return new Metric("test",percent); }
+        public FormalReview.DifferenceReport differences(Document d,List<Submission> candidates) {
+            return report == null ? new FormalReview.DifferenceReport("test", List.of()) : report;
+        }
         public Map<String,Object> compile(Document d,Snapshot s) { return Map.of("nodes",s.elements().size()); }
     }
 

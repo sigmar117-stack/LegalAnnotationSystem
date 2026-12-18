@@ -246,13 +246,7 @@ public final class FormalWorkspaceService {
                 !s.item.revisionId().equals(snapshot.revisionId()) || !s.task.guideVersion().equals(snapshot.guideVersion()))
             throw FormalProblem.invalid("标注所属范围、文书版本或指南版本不匹配");
         Document doc = document(s);
-        Set<String> elementIds = new HashSet<>();
-        for (Element e : snapshot.elements()) {
-            if (e.id() == null || e.id().isBlank() || !elementIds.add(e.id()) ||
-                    e.start() < doc.reasonRange().start() || e.end() > doc.reasonRange().end() || e.start() >= e.end() ||
-                    splitsSurrogate(doc.text(), e.start()) || splitsSurrogate(doc.text(), e.end()))
-                throw FormalProblem.invalid("要素标识或文本范围无效");
-        }
+        validateElementRanges(doc, snapshot);
         if (c.phase != Phase.RELATION && !snapshot.relations().isEmpty()) throw FormalProblem.invalid("当前阶段不可标注关系");
         if (c.phase == Phase.ELEMENT && !boundaries(snapshot).equals(boundaries(c.seed)))
             throw FormalProblem.invalid("要素标注必须沿用已复核切分");
@@ -266,11 +260,6 @@ public final class FormalWorkspaceService {
         Map<String, Range> result = new HashMap<>();
         s.elements().forEach(e -> result.put(e.id(), new Range(e.start(), e.end())));
         return result;
-    }
-
-    private static boolean splitsSurrogate(String text, int index) {
-        return index > 0 && index < text.length() && Character.isHighSurrogate(text.charAt(index - 1))
-                && Character.isLowSurrogate(text.charAt(index));
     }
 
     private static Snapshot forAssignment(Snapshot seed, String assignment) {

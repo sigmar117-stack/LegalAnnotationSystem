@@ -60,6 +60,21 @@ public final class FormalWorkspace {
     public record ReceiptKey(String teamId, String actorId, String operation, String requestId) { }
     public record StoredReceipt(String fingerprint, Receipt response) { }
 
+    static void validateElementRanges(Document doc, Snapshot snapshot) {
+        Set<String> ids = new HashSet<>();
+        for (Element e : snapshot.elements()) {
+            if (e.id() == null || e.id().isBlank() || !ids.add(e.id()) ||
+                    e.start() < doc.reasonRange().start() || e.end() > doc.reasonRange().end() || e.start() >= e.end() ||
+                    splitsSurrogate(doc.text(), e.start()) || splitsSurrogate(doc.text(), e.end()))
+                throw FormalProblem.invalid("要素标识或文本范围无效");
+        }
+    }
+
+    private static boolean splitsSurrogate(String text, int index) {
+        return index > 0 && index < text.length() && Character.isHighSurrogate(text.charAt(index - 1))
+                && Character.isLowSurrogate(text.charAt(index));
+    }
+
     /** Layout and graph are opaque JSON trees, copied at recording time. */
     static Map<String, Object> frozenMap(Map<String, Object> input) {
         if (input == null) return Map.of();

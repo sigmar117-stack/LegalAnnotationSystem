@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.edu.nju.legal.formal.FormalReviewMapper">
+    <resultMap id="request" type="cn.edu.nju.legal.formal.FormalReviewMapper$RequestRow">
+        <constructor>
+            <arg column="team_id" javaType="java.lang.String"/>
+            <arg column="actor_id" javaType="java.lang.String"/>
+            <arg column="operation" javaType="java.lang.String"/>
+            <arg column="request_id" javaType="java.lang.String"/>
+            <arg column="fingerprint" javaType="java.lang.String"/>
+            <arg column="payload" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+    <select id="selectLatestDraft" resultType="string">
+        SELECT payload FROM formal_review_draft WHERE task_item_id = #{taskItemId} ORDER BY rev DESC LIMIT 1
+    </select>
+    <insert id="insertDraft">
+        INSERT INTO formal_review_draft (task_item_id, rev, source_set_rev, payload)
+        VALUES (#{taskItemId}, #{rev}, #{sourceSetRev}, #{payload})
+    </insert>
+    <select id="selectDisputes" resultType="string">
+        SELECT payload FROM formal_dispute WHERE task_item_id = #{taskItemId} ORDER BY id
+    </select>
+    <insert id="insertDispute">
+        INSERT INTO formal_dispute (id, task_item_id, source_set_rev, status, payload)
+        VALUES (#{id}, #{taskItemId}, #{sourceSetRev}, #{status}, #{payload})
+    </insert>
+    <update id="resolveDispute">
+        UPDATE formal_dispute SET status = #{status}, payload = #{payload}
+        WHERE id = #{id} AND task_item_id = #{taskItemId} AND source_set_rev = #{sourceSetRev} AND status = 'OPEN'
+    </update>
+    <select id="selectFinal" resultType="string">
+        SELECT payload FROM formal_final WHERE task_item_id = #{taskItemId}
+    </select>
+    <insert id="insertFinal">
+        INSERT INTO formal_final (id, task_item_id, review_rev, source_set_rev, payload)
+        VALUES (#{id}, #{taskItemId}, #{reviewRev}, #{sourceSetRev}, #{payload})
+    </insert>
+    <insert id="reserveRequest">
+        INSERT INTO formal_review_request (team_id, actor_id, operation, request_id, fingerprint)
+        VALUES (#{teamId}, #{actorId}, #{operation}, #{requestId}, #{fingerprint})
+        ON DUPLICATE KEY UPDATE request_id = request_id
+    </insert>
+    <select id="lockRequest" resultMap="request">
+        SELECT team_id, actor_id, operation, request_id, fingerprint, payload FROM formal_review_request
+        WHERE team_id = #{teamId} AND actor_id = #{actorId} AND operation = #{operation}
+        AND request_id = #{requestId} FOR UPDATE
+    </select>
+    <update id="completeRequest">
+        UPDATE formal_review_request SET payload = #{payload}
+        WHERE team_id = #{teamId} AND actor_id = #{actorId} AND operation = #{operation}
+        AND request_id = #{requestId} AND fingerprint = #{fingerprint} AND payload IS NULL
+    </update>
+</mapper>

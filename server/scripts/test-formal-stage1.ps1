@@ -17,13 +17,15 @@ try {
         $taskTests = @(Get-ChildItem -LiteralPath (Split-Path -Parent $taskTest) -Filter '*.java' -File | ForEach-Object FullName)
         & (Join-Path $taskJdk 'javac.exe') -encoding UTF-8 -cp $DependencyClasspath -d $taskTemp @taskSources @taskTests
     } else {
-        & (Join-Path $taskJdk 'javac.exe') -encoding UTF-8 -d $taskTemp @taskSources $taskTest (Join-Path (Split-Path -Parent $taskTest) 'FormalWorkspaceServiceTest.java')
+        & (Join-Path $taskJdk 'javac.exe') -encoding UTF-8 -d $taskTemp @taskSources $taskTest (Join-Path (Split-Path -Parent $taskTest) 'FormalWorkspaceServiceTest.java') (Join-Path (Split-Path -Parent $taskTest) 'FormalReviewServiceTest.java')
     }
     if ($LASTEXITCODE -ne 0) { throw 'Formal stage-one compilation failed' }
     & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalTaskServiceTest
     if ($LASTEXITCODE -ne 0) { throw 'Formal stage-one tests failed' }
     & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalWorkspaceServiceTest
     if ($LASTEXITCODE -ne 0) { throw 'Formal stage-two tests failed' }
+    & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalReviewServiceTest
+    if ($LASTEXITCODE -ne 0) { throw 'Formal stage-three tests failed' }
     if ($DependencyClasspath) {
         & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalTaskControllerCheck
         if ($LASTEXITCODE -ne 0) { throw 'Formal HTTP adapter check failed' }
@@ -31,6 +33,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Formal MyBatis mapper check failed' }
         & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalWorkspaceChecks (Join-Path $taskRepo 'server/src/main/resources/mapper/formal/FormalWorkspaceMapper.xml')
         if ($LASTEXITCODE -ne 0) { throw 'Formal workspace HTTP and mapper checks failed' }
+        & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalReviewChecks (Join-Path $taskRepo 'server/src/main/resources/mapper/formal/FormalReviewMapper.xml')
+        if ($LASTEXITCODE -ne 0) { throw 'Formal review HTTP and mapper checks failed' }
     }
 } finally {
     $taskResolved = (Resolve-Path -LiteralPath $taskTemp).Path

@@ -15,6 +15,9 @@ public interface FormalAnnotationAccess {
     /** CUT percent is boundary difference; ELEMENT percent is label agreement. Algorithm belongs to annotation. */
     Metric compare(Document document, Phase phase, String guideVersion, List<Snapshot> candidates);
 
+    /** Align independent submissions using the shared guideline's difference rules. */
+    FormalReview.DifferenceReport differences(Document document, List<Submission> candidates);
+
     /** Builds graph from the same validated immutable snapshot that will be submitted. */
     Map<String, Object> compile(Document document, Snapshot snapshot);
 }

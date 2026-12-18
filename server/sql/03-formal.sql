@@ -107,3 +107,46 @@ CREATE TABLE IF NOT EXISTS formal_workspace_request (
     payload JSON NULL,
     PRIMARY KEY (team_id, actor_id, operation, request_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Stage 3. Draft revisions keep the snapshot and its per-entry source mappings
+-- together. A final record points to exactly one immutable draft revision.
+CREATE TABLE IF NOT EXISTS formal_review_draft (
+    task_item_id VARCHAR(64) NOT NULL,
+    rev BIGINT UNSIGNED NOT NULL,
+    source_set_rev BIGINT UNSIGNED NOT NULL,
+    payload JSON NOT NULL,
+    PRIMARY KEY (task_item_id, rev),
+    UNIQUE KEY uq_formal_review_version (task_item_id, rev, source_set_rev),
+    CONSTRAINT fk_formal_review_item FOREIGN KEY (task_item_id) REFERENCES formal_task_item(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS formal_dispute (
+    id VARCHAR(64) PRIMARY KEY,
+    task_item_id VARCHAR(64) NOT NULL,
+    source_set_rev BIGINT UNSIGNED NOT NULL,
+    status ENUM('OPEN','RESOLVED') NOT NULL,
+    payload JSON NOT NULL,
+    INDEX ix_formal_dispute_item (task_item_id, status),
+    CONSTRAINT fk_formal_dispute_item FOREIGN KEY (task_item_id) REFERENCES formal_task_item(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS formal_final (
+    id VARCHAR(64) PRIMARY KEY,
+    task_item_id VARCHAR(64) NOT NULL,
+    review_rev BIGINT UNSIGNED NOT NULL,
+    source_set_rev BIGINT UNSIGNED NOT NULL,
+    payload JSON NOT NULL,
+    UNIQUE KEY uq_formal_final_item (task_item_id),
+    CONSTRAINT fk_formal_final_draft FOREIGN KEY (task_item_id, review_rev, source_set_rev)
+        REFERENCES formal_review_draft(task_item_id, rev, source_set_rev)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS formal_review_request (
+    team_id VARCHAR(128) NOT NULL,
+    actor_id VARCHAR(128) NOT NULL,
+    operation VARCHAR(24) NOT NULL,
+    request_id VARCHAR(128) NOT NULL,
+    fingerprint CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    payload JSON NULL,
+    PRIMARY KEY (team_id, actor_id, operation, request_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

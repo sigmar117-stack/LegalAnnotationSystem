@@ -29,6 +29,10 @@ public record FormalTask(String id, String teamId, String name, String guideVers
             return new Item(id, revisionId, deadline, finalCuratorId,
                     sourceSetRev + (candidatesChanged ? 1 : 0), finalized, updated);
         }
+
+        public Item finalizeItem() {
+            return new Item(id, revisionId, deadline, finalCuratorId, sourceSetRev, true, assignments);
+        }
     }
 
     public record Assignment(String id, String userId, Instant deadline, boolean active,

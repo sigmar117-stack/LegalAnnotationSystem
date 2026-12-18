@@ -86,8 +86,14 @@ public final class FormalTaskControllerCheck {
     public static final class TestCommonErrors {
         @ExceptionHandler(FormalProblem.class)
         public ResponseEntity<Map<String, Object>> handle(FormalProblem failure) {
-            return ResponseEntity.status(failure.status())
-                    .body(Map.of("ok", false, "code", failure.code(), "message", failure.getMessage()));
+            Map<String, Object> body = new java.util.LinkedHashMap<>();
+            body.put("ok", false);
+            body.put("code", failure.code());
+            body.put("message", failure.getMessage());
+            if (failure.currentRev() != null) body.put("currentRev", failure.currentRev());
+            if (failure.sourceSetRev() != null) body.put("sourceSetRev", failure.sourceSetRev());
+            if (!failure.issues().isEmpty()) body.put("issues", failure.issues());
+            return ResponseEntity.status(failure.status()).body(body);
         }
     }
 }

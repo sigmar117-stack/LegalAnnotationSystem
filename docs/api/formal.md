@@ -1,6 +1,6 @@
 # 正式标注 API 契约
 
-当前为阶段0接口草案。路径以正式分工共同约定为基础，字段和状态语义用于前后端联调。正式实现应跟随 `docs/api/common.md` 与 `docs/api/annotation.md` 的公共约定，变更在对应 PR 中同步给调用方。
+阶段1至3的路径已在正式模块实现，阶段4为接口契约。字段和状态语义用于前后端联调。正式实现应跟随 `docs/api/common.md` 与 `docs/api/annotation.md` 的公共约定，变更在对应 PR 中同步给调用方。
 
 ## 1. 请求与返回约定
 
@@ -125,14 +125,29 @@ Content-Type: application/json
 
 | 方法与路径 | 请求主要字段 | 返回 | 权限 |
 | --- | --- | --- | --- |
-| `GET G/task-items/{id}/candidates` | 无 | sourceSetRev、有效提交版本、差异分类及定位 | 任务已交齐，本任务裁定员 |
-| `GET G/workspaces/review/{taskItemId}` | 无 | draftRev（即 reviewRev）、sourceSetRev、snapshot、sources、layout、allowedActions | 本任务裁定员；定稿后只读 |
+| `GET G/task-items/{id}/candidates` | 无 | taskItemId、sourceSetRev、candidates（userId、submission）、differenceReport（ruleVersion、differences） | 任务已交齐，本任务裁定员 |
+| `GET G/workspaces/review/{taskItemId}` | 无 | document、draftRev（即 reviewRev）、sourceSetRev、draftSourceSetRev、snapshot、sources、layout、disputes、allowedActions、finalRecord | 本任务裁定员；定稿后只读 |
 | `PUT G/workspaces/review/{taskItemId}/draft` | expectedRev、sourceSetRev、requestId、snapshot、sources、layout | reviewRev、sourceSetRev | 本任务裁定员、对应篇目未定稿 |
 | `POST G/task-items/{id}/disputes` | sourceSetRev、entryRef、kind、opinions、requestId | disputeId、status | 本任务裁定员 |
-| `POST G/task-items/{id}/disputes/{disputeId}/resolution` | decision、expertRef、reason、requestId | disputeId、status、resolvedAt | 有处理权限的裁定员 |
+| `POST G/task-items/{id}/disputes/{disputeId}/resolution` | sourceSetRev、decision、expertRef、reason、requestId | disputeId、status、resolvedAt | 本任务裁定员 |
 | `POST G/task-items/{id}/final` | reviewRev、sourceSetRev、requestId | finalId、finalizedAt、stage | 该篇最终裁定负责人 |
 
-争议接口为保证专家裁决记录完整所拟定的阶段3补充，专家可线下参与，裁定员录入结论。候选集合变化时旧裁定稿保留，保存/定稿前须重新获取候选并确认映射。裁定稿 `sources` 每项至少包括 targetId、sourceSubmissionId、sourceEntryId、decision、reason；操作者由会话取得。手工新增须记录原因。
+候选包含当前有效指派的冻结提交，提交 ID 为 `candidates[].submission.id`。差异由 annotation 提供稳定的 id、kind（BOUNDARY、LABEL、RELATION_TARGET、RELATION_DIRECTION、RELATION_KIND）、range、entries（submissionId、entryId）、description 以及规则版本。相同候选集合和规则版本应生成可复现的定位 ID。
+
+首次裁定稿为空，draftRev 为 0；snapshot.scopeId 为 taskItemId。工作台的 sourceSetRev 表示当前候选版本，draftSourceSetRev 表示当前稿保存时的候选版本。二者不同时，前端须重新比对候选、修正来源，携带最新 sourceSetRev 与原 draftRev 保存新版。未收齐任务无法打开未定稿的候选或裁定稿。已定稿篇目使用冻结定稿只读查看。
+
+裁定稿 `sources` 逐条记录目标条目、原提交、原条目及处理决定。每个目标条目至少一条有效来源。decision 取 ADOPT（采纳）、REANNOTATE（重标，需理由）或 MANUAL（手工新增，需理由且原提交、原条目为 null）。ADOPT 要素须与原稿的区间和类型相符，关系的每个参数按同一来源稿的 ID 映射到目标稿，嵌套关系同样适用。跨稿采纳时允许目标要素记录多个原条目映射。示例：
+
+```json
+[
+  {"targetId":"t1","sourceSubmissionId":"S1","sourceEntryId":"e1","decision":"ADOPT","reason":null},
+  {"targetId":"t1","sourceSubmissionId":"S2","sourceEntryId":"e1","decision":"ADOPT","reason":"映射乙稿关系端点"},
+  {"targetId":"t2","sourceSubmissionId":"S2","sourceEntryId":"e2","decision":"ADOPT","reason":null},
+  {"targetId":"tr1","sourceSubmissionId":"S2","sourceEntryId":"r1","decision":"ADOPT","reason":null}
+]
+```
+
+争议 kind 为 GENERAL 或 CORE，opinions 为 `[{participantRef,text}]`，entryRef 可指向差异 ID、裁定条目 ID 或 `submissionId:entryId`。核心争议由裁定员录入专家或项目负责人的决定、身份引用及理由，作为该指南版本的疑难问题记录。处理时须传当前 sourceSetRev；改派后原争议保留并可在重新比对之后处理。存在未决核心争议时禁止定稿；普通分歧保留协商记录。工作台 allowedActions 可包含 VIEW、SAVE、DISPUTE、RESOLVE_DISPUTE、FINALIZE。所有操作者由会话获取。
 
 ```json
 {"reviewRev":5,"sourceSetRev":3,"requestId":"final-a-1"}
@@ -142,7 +157,7 @@ Content-Type: application/json
 {"ok":true,"data":{"finalId":"F1","finalizedAt":"2026-10-20T10:20:00+08:00","stage":"REVIEWING"}}
 ```
 
-最后一篇定稿时 stage 为 OUTPUT。已确认定稿的篇目不会因其他篇目调整而解锁。遇到任务未交齐返回 INVALID_STATE，来源变化返回 SOURCE_CHANGED，稿件修订冲突返回 DRAFT_CHANGED。
+首次创建争议或定稿返回 201，成功的原请求重放返回 200 和相同回执。最后一篇定稿时 stage 为 OUTPUT。已确认定稿的篇目不会因其他篇目调整而解锁。遇到任务未交齐或存在未决核心争议返回 INVALID_STATE，来源变化返回 SOURCE_CHANGED（附当前 sourceSetRev），稿件修订冲突返回 DRAFT_CHANGED（附当前 currentRev）。来源映射无效返回 422 和定位 issues，例如 SOURCE_ENDPOINT_MAPPING_REQUIRED。
 
 ## 5. 成果交换（阶段4）
 
