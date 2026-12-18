@@ -36,9 +36,10 @@ public final class MyBatisExchangeStore implements ExchangeStore {
     @Override public Optional<ExportRecord> lockExport(String team,String id) {
         return decode(mapper.lockExport(new Key(team,id)));
     }
-    @Override public List<ExportRecord> list(String team) {
-        return mapper.selectByTeam(team).stream().map(v -> json.decode(v,ExportRecord.class)).toList();
+    @Override public List<ExportRecord> list(String team,Status status,long offset,int size) {
+        return mapper.selectPage(new PageKey(team,status,offset,size)).stream().map(v -> json.decode(v,ExportRecord.class)).toList();
     }
+    @Override public int count(String team,Status status) { return mapper.countByTeam(new PageKey(team,status,0,0)); }
     @Override public void update(ExportRecord before,ExportRecord after,byte[] archive) {
         one(mapper.update(row(after,before.status(),archive)));
     }

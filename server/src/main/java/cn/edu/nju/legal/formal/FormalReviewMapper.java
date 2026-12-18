@@ -9,9 +9,12 @@ public interface FormalReviewMapper {
     record DisputeRow(String id, String taskItemId, long sourceSetRev, DisputeStatus status, String payload) { }
     record FinalRow(String id, String taskItemId, long reviewRev, long sourceSetRev, String payload) { }
     record FinalKey(String teamId, String finalId) { }
+    record DraftKey(String taskItemId, long rev) { }
     record RequestRow(String teamId, String actorId, String operation, String requestId, String fingerprint, String payload) { }
 
     String selectLatestDraft(String taskItemId);
+    String selectDraftAt(DraftKey key);
+    List<String> selectDraftHistory(String taskItemId);
     int insertDraft(DraftRow row);
     List<String> selectDisputes(String taskItemId);
     int insertDispute(DisputeRow row);

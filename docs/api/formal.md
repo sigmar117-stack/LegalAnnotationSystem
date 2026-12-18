@@ -27,6 +27,8 @@
 
 修改已有草稿发送 expectedRev，正式提交使用 draftRev，定稿使用 reviewRev 及 sourceSetRev。变更接口发送 requestId，重复的同一操作请求应沿用原 requestId，新增操作使用新号。请求重放仍须满足读取原回执的访问授权。
 
+草稿及裁定稿请求摘要区分 JSON 数字、字符串、布尔值、null 和数组；同值数字（如 1 和 1.0）按数字值比较。旧非空布局摘要可能不区分类型，只有能用对应已保存版本核对完整请求时才允许重放。旧个人稿若被覆盖而无法核对，则返回 REQUEST_CONFLICT，请读取当前稿后再决定是否以新号保存；非布局操作和空布局回执继续使用原摘要。
+
 ## 2. 任务与指派（阶段1）
 
 | 方法与路径 | 请求主要字段 | 成功返回 | 权限 |
@@ -36,6 +38,8 @@
 | `GET G/tasks` | 可选 stage，page 从 1 开始，size 默认 50、最多 200 | tasks、total | 本团有权用户，按身份裁剪 |
 | `GET G/assignments` | 可选 progress，page 从 1 开始，size 默认 50、最多 200 | assignments、total | 标注员，仅本人 |
 | `PATCH G/task-items/{id}/assignments` | add、removeAssignmentIds、deadlineUpdates、requestId | item、assignments、stage、sourceSetRev | 本团管理员且篇目未定稿 |
+| `GET G/members/{id}/formal-handoff` | 无 | assignments、curatorResponsibilities | 本团管理员 |
+| `PATCH G/tasks/{id}/curators` | fromUserId、toUserId、reason、requestId | taskId、stage、items | 本团管理员，任务未进入 OUTPUT |
 
 创建正式任务请求样例（测试身份见 [验收场景](../examples/formal/scenarios.json)）。
 
@@ -56,17 +60,27 @@
 
 创建保存 DRAFT。返回任务、篇目、指派标识。启动时重新检查每篇有效独立标注员人数、正文、指南及最终负责人，成功返回 ANNOTATING。`items` 不应重复引用同一正文修订。
 
-查询任务返回任务标题、指南版本、期限、阶段及获准查看的篇目信息。管理员和任务指定裁定员可查看指派进度，标注员仅查看本人有效指派的已启动任务。管理者可查阅失效指派的历史状态。个人任务的 `allowedActions` 在本阶段提供 `VIEW` 和 `EDIT`，仅用于界面入口，根据阶段、提交状态和期限推导。具体工作台保存和相应复核按钮权限随阶段2实现。
+查询任务返回任务标题、指南版本、期限、阶段及获准查看的篇目信息。管理员和任务指定裁定员可查看指派进度，标注员仅查看本人有效指派的已启动任务。管理者可查阅失效指派的历史状态。个人待办的 `allowedActions` 提供 `VIEW` 作为打开工作台的入口；实际 SAVE、SUBMIT_PHASE、SUBMIT 操作须以工作台实时返回的 allowedActions 为准。
 
 每条本人待办返回 `assignmentId`、`taskItemId`、`taskId`、`documentTitle`、`revisionId`、`guideVersion`、`progress`、`effectiveDeadline`、`allowedActions`。个人仅获得自己可见的草稿和文书。管理视图仅按授权显示统计和成员指派，不提供他人未裁定草稿。被移除成员后续不可写入，历史关联继续保留。
 
 改派请求示例：
 
 ```json
-{"add":[{"userId":"U4","deadline":null}],"removeAssignmentIds":["B2"],"deadlineUpdates":[],"requestId":"replace-b2"}
+{"add":[{"userId":"U4","deadline":null,"replacesAssignmentId":"B2"}],"removeAssignmentIds":["B2"],"deadlineUpdates":[],"requestId":"replace-b2"}
 ```
 
-其中 null 期限表示继承篇目或任务期限。期限修改可以通过 `deadlineUpdates` 提交 `{assignmentId, deadline}`。候选失效须更新源集合版本及任务阶段。平台内部还需要按团体与成员查询未交接有效指派，服务接口名称在平台签名确认后对齐。
+其中 null 期限表示继承篇目或任务期限。期限修改可以通过 `deadlineUpdates` 提交 `{assignmentId, deadline}`。跨账号替换时使用可选 replacesAssignmentId 明确本次移除的原指派，不能重复使用同一原指派；已有旧稿保留。候选失效须更新源集合版本及任务阶段。
+
+未交接查询的 curatorResponsibilities 为 `[{taskId,taskName,stage,finalItemIds}]`，包含尚未进入 OUTPUT 的任务裁定权限；finalItemIds 仅列出该成员负责的未定稿篇目，协助裁定员可能为空。管理员按任务交接原裁定员的全部未定稿篇目和任务裁定权限：
+
+```json
+{"fromUserId":"CUR1","toUserId":"CUR2","reason":"原负责人离团","requestId":"handoff-1"}
+```
+
+CUR2 必须是本团当前有效裁定员。原任务裁定授权撤销，新增或复用 CUR2；已定稿篇目的历史负责人和定稿保持冻结，未定稿篇目更新负责人，任务阶段、源集合版本和既有稿件保留。记录原因、操作者及受影响篇目。旧负责人后续不得以原裁定权限继续修改或读取候选；其他独立身份按原授权判断。
+
+平台通过 FormalTaskService.memberHandoff 查询完整责任。移除成员、本人退团或撤销身份前，必须在实际成员/身份修改的同一个 REQUIRED 数据库事务中调用 requireMemberHandoffComplete(teamId,actorId,memberId,removedRoles)，存在对应未交接责任时返回 INVALID_STATE。该方法允许本团管理员或当前成员本人执行自己的交接检查，实际成员操作权限仍由平台判断。FormalPlatformAccess.lockMembershipScope(teamId,mode) 是真实公共工程待接的团体成员权限锁：正式业务在校验身份及锁任务之前取得 SHARED，平台改变身份/成员时取得 EXCLUSIVE（例如 MySQL 团体稳定记录 FOR SHARE / FOR UPDATE）；锁保持至最外层事务完成。所有平台身份变更与正式任务写入使用一致锁顺序。
 
 ## 3. 分阶段复核与个人任务（阶段2）
 
@@ -77,11 +91,12 @@
 | `GET G/workspaces/annotation/{assignmentId}` | 返回 document（revisionId、text、reasonRange）、snapshot、layout、draftRev、phase、phaseContext、returnReason、allowedActions、submission | 本人有效指派；已交或截止后按授权只读 |
 | `PUT G/workspaces/annotation/{assignmentId}/draft` | expectedRev、phaseContext、requestId、snapshot、layout；返回 draftRev | 本人可编辑指派 |
 | `POST G/assignments/{id}/phase-submissions` | phase（CUT/ELEMENT）、draftRev、requestId，冻结该阶段副本 | 本人当前阶段可提交 |
-| `GET G/task-items/{id}/phase-review` | 查询参数 phase；返回 round（含 roundNo、phaseSourceRev）、candidates、ready、metric | 该篇指定复核裁定员 |
+| `GET G/task-items/{id}/phase-review` | 查询参数 phase；返回 round（含 roundNo、phaseSourceRev）、candidates、ready、metric、submittedCount | 该篇指定复核裁定员 |
+| `GET G/task-items/{id}/phase-review/history` | 查询参数 phase；返回只读轮次编号、人数、源版本、状态、current、指标、复核人、退回理由及时间；current=false 可区分因改派失效的旧 OPEN 轮次 | 该篇指定复核裁定员 |
 | `POST G/task-items/{id}/phase-review/decisions` | phase、roundNo、phaseSourceRev、decision（PASS/RETURN）、reason、confirmedSnapshot、requestId；返回复核记录及统一版本 | 负责该篇复核的裁定员 |
 | `POST G/assignments/{id}/submissions` | draftRev、requestId；返回正式提交回执 | 本人有效指派，完整阶段已通过 |
 
-工作台 snapshot 使用共同标注样例中的 scopeId、revisionId、guideVersion、elements、relations。当前正式模块约定个人稿 scopeId 为 assignmentId，统一复核稿 scopeId 为 taskItemId，公共快照适配时确认该语义。首次加载 draftRev=0，保存时原样携带 phaseContext；该令牌随切分／要素通过、退回或有效参与者变化而更新。旧令牌不能继续保存。布局单独保存。示例（不含真实案件信息）：
+工作台 snapshot 使用共同标注样例中的 scopeId、revisionId、guideVersion、elements、relations。当前正式模块约定个人稿 scopeId 为 assignmentId，统一复核稿 scopeId 为 taskItemId，公共快照适配时确认该语义。首次加载 draftRev=0，保存时原样携带 phaseContext；该令牌随切分／要素通过、退回或有效参与者变化而更新。旧令牌不能继续保存。当前阶段最近的退回理由在后续轮次收稿中保持可见，阶段通过后清除。分步复核未收齐时 candidates 为空且 metric 为空，仅返回 submittedCount 和轮次信息；收齐后才返回稿件，兼任标注员的裁定员也适用。布局单独保存。示例（不含真实案件信息）：
 
 ```json
 {
@@ -126,11 +141,15 @@ Content-Type: application/json
 | 方法与路径 | 请求主要字段 | 返回 | 权限 |
 | --- | --- | --- | --- |
 | `GET G/task-items/{id}/candidates` | 无 | taskItemId、sourceSetRev、candidates（userId、submission）、differenceReport（ruleVersion、differences） | 任务已交齐，本任务裁定员 |
+| `GET G/task-items/{id}/submission-history` | 无 | userId、active、冻结 submission 列表 | 任务已交齐或该篇已定稿，本任务裁定员 |
 | `GET G/workspaces/review/{taskItemId}` | 无 | document、draftRev（即 reviewRev）、sourceSetRev、draftSourceSetRev、snapshot、sources、layout、disputes、allowedActions、finalRecord | 本任务裁定员；定稿后只读 |
+| `GET G/workspaces/review/{taskItemId}/history` | 无 | 历次 ReviewDraft（修订号、来源、快照及操作人） | 任务已交齐或该篇已定稿，本任务裁定员 |
 | `PUT G/workspaces/review/{taskItemId}/draft` | expectedRev、sourceSetRev、requestId、snapshot、sources、layout | reviewRev、sourceSetRev | 本任务裁定员、对应篇目未定稿 |
 | `POST G/task-items/{id}/disputes` | sourceSetRev、entryRef、kind、opinions、requestId | disputeId、status | 本任务裁定员 |
 | `POST G/task-items/{id}/disputes/{disputeId}/resolution` | sourceSetRev、decision、expertRef、reason、requestId | disputeId、status、resolvedAt | 本任务裁定员 |
 | `POST G/task-items/{id}/final` | reviewRev、sourceSetRev、requestId | finalId、finalizedAt、stage | 该篇最终裁定负责人 |
+| `GET G/finals` | 可选 taskId、page、size | finals、total | 对本团定稿有只读查看权限的用户 |
+| `GET G/finals/{finalId}` | 无 | summary、document、snapshot、graph、layout、allowedActions | 对该篇定稿有只读查看权限的用户 |
 
 候选包含当前有效指派的冻结提交，提交 ID 为 `candidates[].submission.id`。差异由 annotation 提供稳定的 id、kind（BOUNDARY、LABEL、RELATION_TARGET、RELATION_DIRECTION、RELATION_KIND）、range、entries（submissionId、entryId）、description 以及规则版本。相同候选集合和规则版本应生成可复现的定位 ID。
 
@@ -147,7 +166,9 @@ Content-Type: application/json
 ]
 ```
 
-争议 kind 为 GENERAL 或 CORE，opinions 为 `[{participantRef,text}]`，entryRef 可指向差异 ID、裁定条目 ID 或 `submissionId:entryId`。核心争议由裁定员录入专家或项目负责人的决定、身份引用及理由，作为该指南版本的疑难问题记录。处理时须传当前 sourceSetRev；改派后原争议保留并可在重新比对之后处理。存在未决核心争议时禁止定稿；普通分歧保留协商记录。工作台 allowedActions 可包含 VIEW、SAVE、DISPUTE、RESOLVE_DISPUTE、FINALIZE。所有操作者由会话获取。
+争议 kind 为 GENERAL 或 CORE，opinions 为 `[{participantRef,text}]`，entryRef 可指向差异 ID、裁定条目 ID 或 `submissionId:entryId`。核心争议由裁定员录入专家或项目负责人的决定、身份引用及理由，作为该指南版本的疑难问题记录。处理时须传当前 sourceSetRev；改派后原争议保留并可在重新比对之后处理。普通分歧也须记录协商处理结论与理由；所有 OPEN 争议均阻止定稿。工作台 allowedActions 可包含 VIEW、SAVE、DISPUTE、RESOLVE_DISPUTE、FINALIZE。所有操作者由会话获取。
+
+独立定稿清单用于成果查看及首次导出选择。每项包含 finalId、taskId、taskItemId、title、revisionId、guideVersion、finalizedAt、stage、exportable。本团管理员、任务现任裁定员、该篇有效指派的标注员可按各自范围查询；已定稿的单篇可只读查看，管理员仅在任务 OUTPUT 时得到 exportable=true。详情不暴露原始候选稿、其他人的来源映射或协商意见，allowedActions 仅 VIEW。历史候选/裁定稿仍须经任务裁定员权限，失效正式稿 history 中 active=false，不纳入当前 candidates。
 
 ```json
 {"reviewRev":5,"sourceSetRev":3,"requestId":"final-a-1"}
@@ -157,7 +178,7 @@ Content-Type: application/json
 {"ok":true,"data":{"finalId":"F1","finalizedAt":"2026-10-20T10:20:00+08:00","stage":"REVIEWING"}}
 ```
 
-首次创建争议或定稿返回 201，成功的原请求重放返回 200 和相同回执。最后一篇定稿时 stage 为 OUTPUT。已确认定稿的篇目不会因其他篇目调整而解锁。遇到任务未交齐或存在未决核心争议返回 INVALID_STATE，来源变化返回 SOURCE_CHANGED（附当前 sourceSetRev），稿件修订冲突返回 DRAFT_CHANGED（附当前 currentRev）。来源映射无效返回 422 和定位 issues，例如 SOURCE_ENDPOINT_MAPPING_REQUIRED。
+首次创建争议或定稿返回 201，成功的原请求重放返回 200 和相同回执。最后一篇定稿时 stage 为 OUTPUT。已确认定稿的篇目不会因其他篇目调整而解锁。遇到任务未交齐或存在未处理争议返回 INVALID_STATE，来源变化返回 SOURCE_CHANGED（附当前 sourceSetRev），稿件修订冲突返回 DRAFT_CHANGED（附当前 currentRev）。来源映射无效返回 422 和定位 issues，例如 SOURCE_ENDPOINT_MAPPING_REQUIRED。
 
 ## 5. 成果交换（阶段4）
 
@@ -168,6 +189,8 @@ Content-Type: application/json
 | `GET G/exports/{id}/file` | 无 | application/zip 文件流或未完成时的 ok/data 状态；完成时附 X-Archive-SHA256 | 下载时重新核验团体权限 |
 | `POST G/exports/{id}/cancel` | 无 | 取消后的导出记录 | 本团管理员，记录为 PENDING 或 FAILED |
 | `POST G/workspaces/annotation/{assignmentId}/imports` | file、expectedRev、phaseContext、requestId（multipart） | draftRev、importReport | 本人有权编辑的指派 |
+
+管理员先用 GET G/finals 获取 exportable=true 的记录，从其中选择 finalIds。导出历史在数据库按团体、状态、时间、分页范围读取。
 
 导出请求样例：
 

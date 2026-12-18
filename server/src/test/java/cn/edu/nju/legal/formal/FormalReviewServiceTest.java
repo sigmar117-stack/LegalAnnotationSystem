@@ -211,12 +211,15 @@ public final class FormalReviewServiceTest {
         public Optional<FormalTask> lockTask(String t,String id) { return db.lockTask(t,id); }
         public void insert(FormalTask t) { db.insert(t); }
         public void update(FormalTask before, FormalTask after) { db.update(before,after); }
+        public void recordCuratorHandoff(CuratorHandoff handoff) { db.recordCuratorHandoff(handoff); }
         public Optional<FormalTaskStore.Receipt> lockRequest(RequestKey key,String f) { return Optional.ofNullable(taskReceipts.get(key)); }
         public void completeRequest(RequestKey key,String f,FormalTask t) { taskReceipts.put(key,new FormalTaskStore.Receipt(f,t)); }
         public Optional<ReviewDraft> latestDraft(String i) {
             List<ReviewDraft> records = drafts.getOrDefault(i, List.of());
             return records.isEmpty() ? Optional.empty() : Optional.of(records.get(records.size() - 1));
         }
+        public Optional<ReviewDraft> draftAt(String i, long rev) { return drafts.getOrDefault(i,List.of()).stream().filter(d->d.rev()==rev).findFirst(); }
+        public List<ReviewDraft> draftHistory(String i) { return drafts.getOrDefault(i,List.of()).stream().sorted(Comparator.comparing(ReviewDraft::rev).reversed()).toList(); }
         public void insertDraft(ReviewDraft d) {
             List<ReviewDraft> history = new ArrayList<>(drafts.getOrDefault(d.taskItemId(), List.of()));
             eq(history.size() + 1L, d.rev());

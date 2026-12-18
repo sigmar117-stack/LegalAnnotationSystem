@@ -28,6 +28,8 @@ public interface FormalTaskMapper {
     int insertTask(TaskRow row);
     int insertItem(ItemRow row);
     int insertCurator(CuratorRow row);
+    int deleteCurator(CuratorRow row);
+    int insertCuratorHandoff(FormalTaskStore.CuratorHandoff handoff);
     int insertAssignment(AssignmentRow row);
     int updateTask(TaskRow row);
     int updateItem(ItemRow row);

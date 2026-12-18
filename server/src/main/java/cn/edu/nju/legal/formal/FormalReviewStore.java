@@ -8,6 +8,8 @@ import cn.edu.nju.legal.formal.FormalWorkspace.ReceiptKey;
 /** All writes take place in the task-store transaction under the same task lock. */
 public interface FormalReviewStore {
     Optional<ReviewDraft> latestDraft(String taskItemId);
+    Optional<ReviewDraft> draftAt(String taskItemId, long rev);
+    List<ReviewDraft> draftHistory(String taskItemId);
     void insertDraft(ReviewDraft draft);
     List<Dispute> disputes(String taskItemId);
     void insertDispute(Dispute dispute);

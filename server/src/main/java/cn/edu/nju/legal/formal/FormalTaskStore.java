@@ -19,6 +19,13 @@ public interface FormalTaskStore {
 
     void update(FormalTask before, FormalTask after);
 
+    void recordCuratorHandoff(CuratorHandoff handoff);
+
+    record CuratorHandoff(String id, String taskId, String fromUserId, String toUserId,
+                          List<String> affectedItemIds, String actorId, String reason, java.time.Instant at) {
+        public CuratorHandoff { affectedItemIds = List.copyOf(affectedItemIds); }
+    }
+
     /** Acquires the request receipt row lock within the same transaction as the task mutation. */
     Optional<Receipt> lockRequest(RequestKey key, String fingerprint);
 

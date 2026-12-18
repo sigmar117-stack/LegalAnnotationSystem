@@ -47,7 +47,9 @@ public final class FormalWorkspaceService {
                                 String phaseContext, long draftRev, Document document, Snapshot snapshot,
                                 Map<String, Object> layout, Instant deadline, List<String> allowedActions,
                                 Submission submission, String returnReason) { }
-    public record ReviewView(Round round, List<PhaseSubmission> candidates, boolean ready, Metric metric) { }
+    public record ReviewView(Round round, List<PhaseSubmission> candidates, boolean ready, Metric metric, int submittedCount) { }
+    public record RoundHistory(String roundId, Phase phase, int roundNo, int participantCount, int submittedCount,
+                               long phaseSourceRev, ReviewStatus status, boolean current, Metric metric, String reviewerId, String reason, Instant decidedAt) { }
     public record Result(Receipt receipt, boolean replayed) { }
     private record Scope(FormalTask task, Item item, Assignment assignment) { }
     private record Context(Phase phase, Round round, boolean virtual, Snapshot seed) {
@@ -69,8 +71,9 @@ public final class FormalWorkspaceService {
             Draft draft = work.draft(assignment).orElse(null);
             boolean current = draft != null && context.token().equals(draft.phaseContext());
             boolean samePhase = draft != null && draft.phaseContext().startsWith(context.phase.name() + ":");
-            String feedback = work.latestRound(s.item.id(), context.phase)
-                    .filter(r -> r.status() == ReviewStatus.RETURNED).map(Round::reason).orElse(null);
+            String feedback = context.phase == Phase.RELATION ? null : work.rounds(s.item.id(), context.phase).stream()
+                    .filter(r -> r.status() == ReviewStatus.RETURNED && r.roundNo() < context.round.roundNo())
+                    .max(Comparator.comparingInt(Round::roundNo)).map(Round::reason).orElse(null);
             boolean editable = writable(s, clock.instant()) && !collected(context, assignment);
             return new WorkspaceView(assignment, s.item.id(), s.task.stage(), context.phase, context.token(),
                     draft == null ? 0 : draft.rev(), doc, current || samePhase ? draft.snapshot() : forAssignment(context.seed, assignment),
@@ -84,11 +87,20 @@ public final class FormalWorkspaceService {
         if (input == null) throw FormalProblem.invalid("请提供草稿");
         return tasks.transaction(() -> {
             Scope s = scope(team, actor, assignment);
-            return mutate(team, actor, "SAVE_DRAFT", input.requestId, FormalTaskService.fingerprint(assignment, input), () -> {
+            return mutate(team, actor, "SAVE_DRAFT", input.requestId, FormalTaskService.fingerprint(assignment, input),
+                    prior -> sameLegacySave(assignment, input, prior), () -> {
                 return persistDraft(s, actor, input.expectedRev, input.phaseContext,
                         c -> input.snapshot, input.layout, "SAVE_FORMAL_DRAFT");
             });
         });
+    }
+
+    private boolean sameLegacySave(String assignment, SaveInput input, StoredReceipt prior) {
+        if (!FormalTaskService.legacyFingerprint(assignment, input).equals(prior.fingerprint())) return false;
+        return work.draft(assignment).filter(d -> Objects.equals(prior.response().draftRev(), d.rev()) &&
+                d.rev() - 1 == input.expectedRev() && d.phaseContext().equals(input.phaseContext()) &&
+                FormalTaskService.fingerprint(d.snapshot(), d.layout()).equals(
+                        FormalTaskService.fingerprint(input.snapshot(), frozenMap(input.layout())))).isPresent();
     }
 
     public Result importDraft(String team, String actor, String assignment, ImportInput input, ImportProjector projector) {
@@ -153,6 +165,17 @@ public final class FormalWorkspaceService {
 
     public ReviewView review(String team, String actor, String itemId, Phase phase) {
         return tasks.transaction(() -> reviewView(reviewerScope(team, actor, itemId), phase));
+    }
+
+    public List<RoundHistory> phaseHistory(String team, String actor, String itemId, Phase phase) {
+        if (phase == null || phase == Phase.RELATION) throw FormalProblem.invalid("仅切分及要素阶段支持复核历史");
+        return tasks.transaction(() -> {
+            Scope scope = reviewerScope(team, actor, itemId);
+            Context current = context(scope);
+            return work.rounds(scope.item.id(), phase).stream().map(r -> new RoundHistory(r.id(), r.phase(), r.roundNo(),
+                    r.participants().size(), work.phaseSubmissions(r.id()).size(), r.phaseSourceRev(), r.status(),
+                    current.phase == phase && current.round.id().equals(r.id()), r.metric(), r.reviewerId(), r.reason(), r.decidedAt())).toList();
+        });
     }
 
     public Result decide(String team, String actor, String itemId, DecisionInput input) {
@@ -230,7 +253,8 @@ public final class FormalWorkspaceService {
                     metric.percent().signum() < 0 || metric.percent().compareTo(BigDecimal.valueOf(100)) > 0)
                 throw new IllegalStateException("Invalid annotation metric");
         }
-        return new ReviewView(round, candidates, ready, metric);
+        // Until the round is collected, show progress only, including for a curator who also annotates.
+        return new ReviewView(round, ready ? candidates : List.of(), ready, metric, candidates.size());
     }
 
     private Context context(Scope s) {
@@ -328,7 +352,7 @@ public final class FormalWorkspaceService {
 
     private void role(String team, String actor, FormalPlatformAccess.Role role) {
         if (actor == null || actor.isBlank()) throw new FormalProblem(401, "UNAUTHENTICATED", "请先登录");
-        if (!platform.roles(team, actor).contains(role)) throw FormalProblem.forbidden();
+        if (!platform.lockedRoles(team, actor, FormalPlatformAccess.MembershipLock.SHARED).contains(role)) throw FormalProblem.forbidden();
     }
 
     private static boolean writable(Scope s, Instant now) {
@@ -342,11 +366,17 @@ public final class FormalWorkspaceService {
     }
 
     private Result mutate(String team, String actor, String operation, String requestId, String fingerprint, Supplier<Receipt> action) {
+        return mutate(team, actor, operation, requestId, fingerprint, prior -> false, action);
+    }
+
+    private Result mutate(String team, String actor, String operation, String requestId, String fingerprint,
+                          java.util.function.Predicate<StoredReceipt> legacyMatch, Supplier<Receipt> action) {
         if (requestId == null || requestId.isBlank() || requestId.length() > 128) throw FormalProblem.invalid("请求号无效");
         ReceiptKey key = new ReceiptKey(team, actor, operation, requestId);
         Optional<StoredReceipt> prior = work.lockRequest(key, fingerprint);
         if (prior.isPresent()) {
-            if (!fingerprint.equals(prior.get().fingerprint())) throw conflict("REQUEST_CONFLICT", "请求号已用于不同参数");
+            if (!fingerprint.equals(prior.get().fingerprint()) && !legacyMatch.test(prior.get()))
+                throw conflict("REQUEST_CONFLICT", "请求号已用于不同参数或历史回执无法核对，请刷新稿件");
             return new Result(prior.get().response(), true);
         }
         Receipt result = action.get();

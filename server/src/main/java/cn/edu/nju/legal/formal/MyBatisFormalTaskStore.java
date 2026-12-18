@@ -59,12 +59,15 @@ public final class MyBatisFormalTaskStore implements FormalTaskStore {
 
     @Override public void update(FormalTask before, FormalTask after) {
         if (before.stage() != after.stage()) one(mapper.updateTask(row(after)));
+        for (String curator : after.curatorIds())
+            if (!before.curatorIds().contains(curator)) one(mapper.insertCurator(new CuratorRow(after.id(), curator)));
         Map<String, Item> oldItems = before.items().stream().collect(Collectors.toMap(Item::id, item -> item));
         for (Item item : after.items()) {
             Item old = oldItems.get(item.id());
             if (old == null) throw new IllegalStateException("Stage one cannot append a task item through assignment updates");
             if (old.equals(item)) continue;
-            if (old.sourceSetRev() != item.sourceSetRev() || old.finalized() != item.finalized()) {
+            if (old.sourceSetRev() != item.sourceSetRev() || old.finalized() != item.finalized() ||
+                    !old.finalCuratorId().equals(item.finalCuratorId())) {
                 one(mapper.updateItem(row(after.id(), item)));
             }
             Map<String, Assignment> previous = old.assignments().stream()
@@ -78,6 +81,12 @@ public final class MyBatisFormalTaskStore implements FormalTaskStore {
                 if (!previous.containsKey(assignment.id())) one(mapper.insertAssignment(row(item.id(), assignment)));
             }
         }
+        for (String curator : before.curatorIds())
+            if (!after.curatorIds().contains(curator)) one(mapper.deleteCurator(new CuratorRow(after.id(), curator)));
+    }
+
+    @Override public void recordCuratorHandoff(CuratorHandoff handoff) {
+        one(mapper.insertCuratorHandoff(handoff));
     }
 
     @Override public Optional<Receipt> lockRequest(RequestKey key, String fingerprint) {

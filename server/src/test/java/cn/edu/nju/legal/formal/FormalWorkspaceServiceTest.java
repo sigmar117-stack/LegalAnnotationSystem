@@ -132,11 +132,15 @@ public final class FormalWorkspaceServiceTest {
         boolean failAudit;
         String disabledActor;
         String failAction;
+        final Set<String> dualRoleCurators = new HashSet<>();
+        final List<MembershipLock> membershipLocks = Collections.synchronizedList(new ArrayList<>());
+        public void lockMembershipScope(String team, MembershipLock mode) { membershipLocks.add(mode); }
         public Set<Role> roles(String team,String actor) {
             if (Objects.equals(disabledActor,actor)) return Set.of();
             if ("G2".equals(team) && "M2".equals(actor)) return Set.of(Role.ADMIN);
             if (!"G".equals(team)) return Set.of();
             if (actor.equals("M")) return Set.of(Role.ADMIN);
+            if (dualRoleCurators.contains(actor)) return Set.of(Role.CURATOR, Role.ANNOTATOR);
             return actor.equals("C") || actor.equals("OTHER") ? Set.of(Role.CURATOR) : Set.of(Role.ANNOTATOR);
         }
         public Optional<Revision> revision(String team,String id) { return Optional.of(new Revision(id,id,true,false,"document-"+id)); }
@@ -173,11 +177,13 @@ public final class FormalWorkspaceServiceTest {
         Map<String,PhaseSubmission> phases = new HashMap<>();
         Map<String,Submission> submissions = new HashMap<>();
         Map<ReceiptKey,StoredReceipt> receipts = new HashMap<>();
+        List<CuratorHandoff> handoffs = new ArrayList<>();
         public synchronized <T> T transaction(Supplier<T> work) {
             FormalTask old = task; var d = new HashMap<>(drafts); var r = new HashMap<>(rounds);
             var p = new HashMap<>(phases); var s = new HashMap<>(submissions); var k = new HashMap<>(receipts);
+            var h = new ArrayList<>(handoffs);
             try { return work.get(); }
-            catch (RuntimeException ex) { task=old;drafts=d;rounds=r;phases=p;submissions=s;receipts=k;throw ex; }
+            catch (RuntimeException ex) { task=old;drafts=d;rounds=r;phases=p;submissions=s;receipts=k;handoffs=h;throw ex; }
         }
         public List<FormalTask> findByTeam(String team) { return task.teamId().equals(team) ? List.of(task) : List.of(); }
         public Optional<String> findTaskIdByItem(String team,String id) { return findByTeam(team).stream().filter(t->t.items().stream().anyMatch(i->i.id().equals(id))).map(FormalTask::id).findFirst(); }
@@ -185,12 +191,14 @@ public final class FormalWorkspaceServiceTest {
         public Optional<FormalTask> lockTask(String team,String id) { return findByTeam(team).stream().filter(t->t.id().equals(id)).findFirst(); }
         public void insert(FormalTask t) { task=t; }
         public void update(FormalTask before,FormalTask after) { eq(task,before);task=after; }
+        public void recordCuratorHandoff(CuratorHandoff handoff) { handoffs.add(handoff); }
         public Optional<FormalTaskStore.Receipt> lockRequest(RequestKey key,String f) { throw new UnsupportedOperationException(); }
         public void completeRequest(RequestKey key,String f,FormalTask response) { throw new UnsupportedOperationException(); }
         public Optional<Draft> draft(String id) { return Optional.ofNullable(drafts.get(id)); }
         public void insertDraft(Draft d) { eq(null,drafts.put(d.assignmentId(),d)); }
         public void updateDraft(long rev,Draft d) { eq(rev,drafts.get(d.assignmentId()).rev());drafts.put(d.assignmentId(),d); }
         public Optional<Round> latestRound(String item,Phase phase) { return rounds.values().stream().filter(r->r.taskItemId().equals(item)&&r.phase()==phase).max(Comparator.comparing(Round::roundNo)); }
+        public List<Round> rounds(String item,Phase phase) { return rounds.values().stream().filter(r->r.taskItemId().equals(item)&&r.phase()==phase).sorted(Comparator.comparing(Round::roundNo).reversed()).toList(); }
         public void insertRound(Round r) { eq(null,rounds.put(r.id(),r)); }
         public void updateRound(Round before,Round after) { eq(before,rounds.put(after.id(),after)); }
         public List<PhaseSubmission> phaseSubmissions(String round) { return phases.values().stream().filter(p->p.roundId().equals(round)).toList(); }

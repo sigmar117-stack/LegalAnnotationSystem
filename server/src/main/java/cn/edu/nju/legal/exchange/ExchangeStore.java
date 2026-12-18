@@ -11,7 +11,8 @@ public interface ExchangeStore {
     Optional<ExportRecord> lockRequest(Request request);
     void initialize(ExportRecord record);
     Optional<ExportRecord> lockExport(String teamId, String id);
-    List<ExportRecord> list(String teamId);
+    List<ExportRecord> list(String teamId, Status status, long offset, int size);
+    int count(String teamId, Status status);
     void update(ExportRecord before, ExportRecord after, byte[] archive);
     Optional<byte[]> archive(String teamId, String id);
 }

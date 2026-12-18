@@ -14,6 +14,12 @@
     <select id="selectLatestDraft" resultType="string">
         SELECT payload FROM formal_review_draft WHERE task_item_id = #{taskItemId} ORDER BY rev DESC LIMIT 1
     </select>
+    <select id="selectDraftAt" resultType="string">
+        SELECT payload FROM formal_review_draft WHERE task_item_id = #{taskItemId} AND rev = #{rev}
+    </select>
+    <select id="selectDraftHistory" resultType="string">
+        SELECT payload FROM formal_review_draft WHERE task_item_id = #{taskItemId} ORDER BY rev DESC
+    </select>
     <insert id="insertDraft">
         INSERT INTO formal_review_draft (task_item_id, rev, source_set_rev, payload)
         VALUES (#{taskItemId}, #{rev}, #{sourceSetRev}, #{payload})

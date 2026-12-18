@@ -33,6 +33,10 @@ public record FormalTask(String id, String teamId, String name, String guideVers
         public Item finalizeItem() {
             return new Item(id, revisionId, deadline, finalCuratorId, sourceSetRev, true, assignments);
         }
+
+        public Item withFinalCurator(String curatorId) {
+            return new Item(id, revisionId, deadline, curatorId, sourceSetRev, finalized, assignments);
+        }
     }
 
     public record Assignment(String id, String userId, Instant deadline, boolean active,
@@ -65,6 +69,11 @@ public record FormalTask(String id, String teamId, String name, String guideVers
         return new FormalTask(id, teamId, name, guideVersion, deadline, stage,
                 createdBy, createdAt, curatorIds,
                 items.stream().map(item -> item.id().equals(updated.id()) ? updated : item).toList());
+    }
+
+    public FormalTask withCurators(List<String> curators, List<Item> updatedItems) {
+        return new FormalTask(id, teamId, name, guideVersion, deadline, stage,
+                createdBy, createdAt, curators, updatedItems);
     }
 
     public Stage stageAfterAssignmentChange() {

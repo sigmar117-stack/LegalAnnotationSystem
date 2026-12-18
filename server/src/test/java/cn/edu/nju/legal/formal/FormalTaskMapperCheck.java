@@ -27,6 +27,10 @@ public final class FormalTaskMapperCheck {
         var key = new FormalTaskMapper.TaskKey("G1", "T1");
         var lock = configuration.getMappedStatement(namespace + "lockTask").getBoundSql(key);
         if (!lock.getSql().contains("FOR UPDATE")) throw new AssertionError("Task lock is missing");
+        var handoff = new FormalTaskStore.CuratorHandoff("H1","T1","C1","C2",java.util.List.of("I1","I2"),"M1","reason",Instant.EPOCH);
+        var boundHandoff = configuration.getMappedStatement(namespace + "insertCuratorHandoff").getBoundSql(handoff);
+        if (boundHandoff.getParameterMappings().size() != 9 || !boundHandoff.getSql().contains("JSON_ARRAY"))
+            throw new AssertionError("Curator handoff parameters");
         System.out.println("PASS: MyBatis parsed all task mapper statements and checked bound SQL for task insert and task lock");
     }
 }

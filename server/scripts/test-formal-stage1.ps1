@@ -17,7 +17,7 @@ try {
         $taskTests = @(Get-ChildItem -LiteralPath (Split-Path -Parent $taskTest) -Filter '*.java' -File | ForEach-Object FullName)
         & (Join-Path $taskJdk 'javac.exe') -encoding UTF-8 -cp $DependencyClasspath -d $taskTemp @taskSources @taskTests
     } else {
-        & (Join-Path $taskJdk 'javac.exe') -encoding UTF-8 -d $taskTemp @taskSources $taskTest (Join-Path (Split-Path -Parent $taskTest) 'FormalWorkspaceServiceTest.java') (Join-Path (Split-Path -Parent $taskTest) 'FormalReviewServiceTest.java')
+        & (Join-Path $taskJdk 'javac.exe') -encoding UTF-8 -d $taskTemp @taskSources $taskTest (Join-Path (Split-Path -Parent $taskTest) 'FormalWorkspaceServiceTest.java') (Join-Path (Split-Path -Parent $taskTest) 'FormalReviewServiceTest.java') (Join-Path (Split-Path -Parent $taskTest) 'FormalIntegrationServiceTest.java')
     }
     if ($LASTEXITCODE -ne 0) { throw 'Formal stage-one compilation failed' }
     & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalTaskServiceTest
@@ -26,6 +26,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Formal stage-two tests failed' }
     & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalReviewServiceTest
     if ($LASTEXITCODE -ne 0) { throw 'Formal stage-three tests failed' }
+    & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalIntegrationServiceTest
+    if ($LASTEXITCODE -ne 0) { throw 'Formal integration regression tests failed' }
     if ($DependencyClasspath) {
         & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalTaskControllerCheck
         if ($LASTEXITCODE -ne 0) { throw 'Formal HTTP adapter check failed' }
@@ -37,6 +39,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Formal review HTTP and mapper checks failed' }
         & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalExchangeChecks (Join-Path $taskRepo 'server/src/main/resources/mapper/exchange/ExchangeMapper.xml') (Join-Path $taskRepo 'docs/examples/formal/exchange-v1.json')
         if ($LASTEXITCODE -ne 0) { throw 'Formal exchange HTTP, archive and import checks failed' }
+        & (Join-Path $taskJdk 'java.exe') -cp $taskClasspath cn.edu.nju.legal.formal.FormalIntegrationHttpCheck
+        if ($LASTEXITCODE -ne 0) { throw 'Formal integration HTTP regression failed' }
     }
 } finally {
     $taskResolved = (Resolve-Path -LiteralPath $taskTemp).Path

@@ -166,3 +166,17 @@ CREATE TABLE IF NOT EXISTS formal_export (
     UNIQUE KEY uq_formal_export_request (team_id, actor_id, request_id),
     INDEX ix_formal_export_team_created (team_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Auditable task-level curator handoff. Finalized item ownership and frozen records are preserved.
+CREATE TABLE IF NOT EXISTS formal_curator_handoff (
+    id VARCHAR(64) PRIMARY KEY,
+    task_id VARCHAR(64) NOT NULL,
+    from_user_id VARCHAR(128) NOT NULL,
+    to_user_id VARCHAR(128) NOT NULL,
+    affected_items_json JSON NOT NULL,
+    actor_id VARCHAR(128) NOT NULL,
+    reason TEXT NOT NULL,
+    handed_off_at DATETIME(6) NOT NULL,
+    INDEX ix_formal_handoff_task (task_id, handed_off_at),
+    CONSTRAINT fk_formal_handoff_task FOREIGN KEY (task_id) REFERENCES formal_task(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

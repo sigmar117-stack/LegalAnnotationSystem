@@ -46,7 +46,7 @@ public final class ExchangeService {
         validateInput(input);
         String fingerprint = sha256(json.encode(input));
         Reserved reserved = tasks.transaction(() -> {
-            requireAdmin(team, actor);
+            requireAdminLocked(team, actor);
             Instant now = clock.instant();
             ExchangeStore.Request request = new ExchangeStore.Request(team, actor, input.requestId(), fingerprint, ids.get(), now);
             Optional<ExportRecord> previous = store.lockRequest(request);
@@ -97,7 +97,7 @@ public final class ExchangeService {
 
     private ExportRecord generate(String team, String actor, String exportId) {
         return tasks.transaction(() -> {
-            requireAdmin(team,actor);
+            requireAdminLocked(team,actor);
             ExportRecord record = lock(team,exportId);
             if (record.status() == Status.COMPLETED || record.status() == Status.CANCELLED) return record;
             ExportRecord running = record.change(Status.GENERATING,clock.instant(),null,null,null);
@@ -121,17 +121,18 @@ public final class ExchangeService {
     public ExportPage list(String team, String actor, Status status, int page, int size) {
         if (page < 1 || size < 1 || size > 200) throw FormalProblem.invalid("分页参数无效");
         return tasks.transaction(() -> {
-            requireAdmin(team,actor);
-            List<ExportRecord> records = store.list(team).stream().filter(r -> status == null || r.status() == status)
-                    .sorted(Comparator.comparing(ExportRecord::createdAt).reversed().thenComparing(ExportRecord::id)).toList();
-            int start = (int)Math.min((long)(page-1)*size,records.size()), end = Math.min(start+size,records.size());
-            return new ExportPage(records.subList(start,end).stream().map(ExportView::from).toList(),records.size());
+            requireAdminLocked(team,actor);
+            int count = store.count(team,status);
+            long offset = (long)(page - 1) * size;
+            List<ExportView> records = offset >= count ? List.of() :
+                    store.list(team,status,offset,size).stream().map(ExportView::from).toList();
+            return new ExportPage(records,count);
         });
     }
 
     public DownloadResult download(String team, String actor, String id) {
         return tasks.transaction(() -> {
-            requireAdmin(team,actor);
+            requireAdminLocked(team,actor);
             ExportRecord record = lock(team,id);
             ExportView view = ExportView.from(record);
             if (record.status() != Status.COMPLETED) return new DownloadResult(view,null);
@@ -144,7 +145,7 @@ public final class ExchangeService {
 
     public ExportView cancel(String team, String actor, String id) {
         return tasks.transaction(() -> {
-            requireAdmin(team,actor);
+            requireAdminLocked(team,actor);
             ExportRecord record = lock(team,id);
             if (record.status() == Status.CANCELLED) return ExportView.from(record);
             if (record.status() != Status.PENDING && record.status() != Status.FAILED)
@@ -189,6 +190,10 @@ public final class ExchangeService {
     private void requireAdmin(String team,String actor) {
         if (actor == null || actor.isBlank()) throw new FormalProblem(401,"UNAUTHENTICATED","请先登录");
         if (!platform.roles(team,actor).contains(FormalPlatformAccess.Role.ADMIN)) throw FormalProblem.forbidden();
+    }
+    private void requireAdminLocked(String team,String actor) {
+        if (!platform.lockedRoles(team,actor,FormalPlatformAccess.MembershipLock.SHARED).contains(FormalPlatformAccess.Role.ADMIN))
+            throw FormalProblem.forbidden();
     }
     private static FormalProblem requestConflict() {
         return new FormalProblem(409,"REQUEST_CONFLICT","请求号已用于不同导出参数");

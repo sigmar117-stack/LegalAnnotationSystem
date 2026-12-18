@@ -45,6 +45,8 @@
 
 阶段2至4的独立实现及待联调内容见 [stage-2.md](stage-2.md)、[stage-3.md](stage-3.md) 与 [stage-4.md](stage-4.md)。
 
+阶段0至4复核后的修复与联调接线见 [integration-fixes.md](integration-fixes.md)。当前累计修复分支 fix/formal-integration 基于 feat/formal-export。需求基线 V0.3 的 BR-04 表述与 V2.4/正式分工不一致，本模块继续采用全任务收齐后开放正式裁定、逐篇定稿的已定开发口径；小组须同步旧版需求和用例交互说明。
+
 ## 4. 分支、评审与集成
 
 第一阶段在 `feat/formal-tasks` 开展，阶段0的设计随第一阶段维护。后续阶段按分工文件的三个 `feat/formal-*` 短期分支执行，每次从已合入的最新 main 开始。当前分支若需同步其他成员已合入的改动，按团队协作约定完成合并、解决冲突并重新测试。

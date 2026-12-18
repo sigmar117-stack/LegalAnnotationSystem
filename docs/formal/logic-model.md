@@ -2,7 +2,7 @@
 
 ## 1. 对象及归属
 
-以下名称为正式模块逻辑表名建议。公共账号、团体、正文和指南引用待与平台、annotation 的实际主键类型对齐。外部正文通过冻结修订引用，导出时按修订读取原文。
+以下名称为正式模块逻辑对象与主要表。公共账号、团体、正文和指南引用待与平台、annotation 的实际主键类型对齐。外部正文通过冻结修订引用，导出时按修订读取原文。
 
 | 表 | 核心字段 | 约束与职责 |
 | --- | --- | --- |
@@ -14,11 +14,14 @@
 | formal_phase_submission | id、round_id、assignment_id、draft_rev、request_id、snapshot_json、submitted_at | 每个复核轮次每个有效指派最多一份阶段稿；退回开启新轮次，旧记录保留 |
 | formal_draft | assignment_id、rev、snapshot_json、layout_json、updated_at | 单指派当前草稿；初始 rev=0；更新通过期望修订号校验；提交后关闭编辑 |
 | formal_submission | id、assignment_id、request_id、draft_rev、revision_id、guide_version、element_rev、snapshot_json、graph_json、submitted_at、stage_at_submit | 每条指派最多一份正式稿；快照、图结构和回执阶段冻结；重复成功请求读取原回执 |
-| formal_review_draft | task_item_id、rev、source_set_rev、snapshot_json、layout_json、updated_by、updated_at | 同篇唯一当前裁定稿，源集合变化后必须重新对齐 |
-| formal_review_source | review_version、target_id、source_submission_id、source_entry_id、decision、actor_id、reason | 裁定稿及定稿都保留采纳、重标等决定的来源；手工新增可无源提交但须理由 |
-| formal_dispute | id、task_item_id、source_set_rev、entry_ref、kind、opinions、decision、expert_ref、reason、status、resolved_by、resolved_at | 一般协商及核心争议记录；未决核心争议阻止定稿 |
+| formal_review_draft | task_item_id、rev、source_set_rev、snapshot_json、layout_json、updated_by、updated_at | 按篇目和修订号保留历次稿件，最新修订是当前稿；源集合变化后必须重新对齐 |
+| 裁定来源（逻辑对象） | review_version、target_id、source_submission_id、source_entry_id、decision、actor_id、reason | 随 formal_review_draft 和 formal_final 不可变 JSON 保存；手工新增可无源提交但须理由 |
+| formal_dispute | id、task_item_id、source_set_rev、entry_ref、kind、opinions、decision、expert_ref、reason、status、resolved_by、resolved_at | 一般协商及核心争议记录；任何未处理争议阻止定稿 |
 | formal_final | id、task_item_id、review_rev、source_set_rev、revision_id、guide_version、snapshot_json、graph_json、sources_json、finalized_by、finalized_at | 每篇一份只读最终稿；保存定稿确认时全部来源版本；导出引用此记录 |
 | formal_export | id、team_id、request_id、created_by、formats、manifest_json、status、created_at、artifact_ref、checksum、failure_reason | 固定定稿清单；按请求记录生成、失败、取消及下载情况；下载复查团体权限 |
+| formal_curator_handoff | id、task_id、from_user_id、to_user_id、affected_items_json、actor_id、reason、handed_off_at | 记录任务裁定授权及未定稿篇目责任的交接，历史定稿负责人保留 |
+
+物理实现以 `server/sql/03-formal.sql` 为准，当前共16张表。统一切分/要素版本通过相应 PASSED formal_review_round.id 确定，阶段稿、正式稿、裁定稿、争议、定稿与导出记录的详情保存于 payload JSON。formal_task_request、formal_workspace_request、formal_review_request 保存对应操作回执。formal_export 的 ZIP 使用 artifact LONGBLOB 并固定 SHA-256；来源作为逻辑对象随稿保存。
 
 业务关键操作日志由公共 audit 接口提供。成功的审计事件与业务记录使用同一事务。候选源集合变化、统一切分复核、正式提交、裁定确认等关键记录保留历史。保存草稿的重试结果可使用公共请求记录机制，若平台未定义则由正式模块为变更接口以操作、作用域、请求号建立唯一记录，并保存请求摘要和原响应。
 
@@ -51,14 +54,16 @@ erDiagram
 | 提交完整稿 | 本人有效指派、任务 ANNOTATING、通过必要复核、未过截止、当前稿完整有效 | 新增唯一正式稿；更新本人进度；符合全任务条件时改变为 REVIEWING |
 | 调整指派/退回 | 本团授权操作者、未定稿篇目；调整后仍按双人门槛判定任务 | 取消旧资格并保存历史；源集合变更递增 source_set_rev；未交齐时任务回到 ANNOTATING |
 | 查询与保存裁定稿 | 当任务 REVIEWING 且该篇未定稿，用户为有效的任务裁定员；保存时同时核验稿版本及 sourceSetRev | 返回同任务且有效指派的正式候选；裁定稿修订递增 |
-| 定稿 | 当前篇目最终裁定负责人，任务 REVIEWING，裁定稿和源集合匹配，无未决核心争议、通过完整验证 | 新增唯一最终稿并锁定；所有篇目定稿后进入 OUTPUT |
+| 交接裁定责任 | 本团管理员，未 OUTPUT，接任者为本团有效裁定员 | 同任务所有未定稿篇目责任及任务裁定权限转移，记录历史；已定稿篇目不变 |
+| 定稿 | 当前篇目最终裁定负责人，任务 REVIEWING，裁定稿和源集合匹配，无未处理争议、通过完整验证 | 新增唯一最终稿并锁定；所有篇目定稿后进入 OUTPUT |
+| 查询定稿 | 本团管理员、任务现任裁定员或该篇有效标注员 | 只读清单和冻结详情；管理员仅在 OUTPUT 可选择导出 |
 | 成果导出 | 有导出权限的本团管理员；任务已进入 OUTPUT，目标定稿存在并获准 | 冻结导出清单，生成或重试成果；不改变定稿 |
 
 任务重新进入 ANNOTATING 时，已定稿篇目保持锁定且作为已完成篇目纳入整体进度。使用团体身份时还必须检查资源所属任务和指派关系。前端的 allowedActions 由服务端推导，写入时重新授权。
 
 ## 3. 收稿事务及并发保证
 
-1. 从正式域会话取得 actorId，确认路径中的团体及指派归属。
+1. 从正式域会话取得 actorId，在同一事务取得团体成员权限 SHARED 锁，再确认团体及角色。平台角色撤销/成员移除取得 EXCLUSIVE 锁，在同一事务校验未交接责任并修改成员状态。
 2. 用任务 ID 锁定任务行，再读取有效指派、草稿、篇目冻结版本和原提交回执。改派、退回、定稿等改变阶段的操作使用同一任务锁顺序。
 3. 先在已授权范围查找相同请求的成功回执。相同 requestId 且相同 draftRev 直接返回原回执；相同请求号但稿版本不同返回 REQUEST_CONFLICT；新请求试图重复提交返回 ALREADY_SUBMITTED。
 4. 读取服务器时钟一次，当前时刻必须早于指派、篇目、任务中首个已设置的截止时间。旧修订、版本不匹配、错误工作阶段及不完整标注分别拒绝。
@@ -72,7 +77,7 @@ V2.4 的构图示例采用嵌套树。接口快照仍使用稳定要素和关系
 
 sourceSetRev 随有效候选集合的新增、替换或失效而递增。仅修改期限且来源保持一致时无需改变。裁定稿保存与最终确认同时校验 reviewRev 和 sourceSetRev，避免使用旧候选或旧编辑稿覆盖最新结果。
 
-采纳来源中的要素时，将原提交标识及条目标识映射至目标裁定条目。采纳关系时须把每个叶节点及嵌套关系映射到裁定稿真实标识，缺少映射时返回可定位问题。不能按显示序号直接跨稿关联。一般分歧记录协商理由，核心争议记录专家决定与适用范围，未决核心争议不得定稿。
+采纳来源中的要素时，将原提交标识及条目标识映射至目标裁定条目。采纳关系时须把每个叶节点及嵌套关系映射到裁定稿真实标识，缺少映射时返回可定位问题。不能按显示序号直接跨稿关联。一般分歧记录协商理由和处理结论，核心争议记录专家决定与适用范围，尚有 OPEN 争议时不得定稿。任务裁定员可以在收齐后查询历次裁定稿与失效正式稿，但失效稿不纳入当前候选。
 
 ## 5. 导出和导入约束
 

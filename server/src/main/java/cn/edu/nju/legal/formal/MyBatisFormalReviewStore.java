@@ -26,6 +26,12 @@ public final class MyBatisFormalReviewStore implements FormalReviewStore {
     @Override public Optional<ReviewDraft> latestDraft(String item) {
         return decode(mapper.selectLatestDraft(item), ReviewDraft.class);
     }
+    @Override public Optional<ReviewDraft> draftAt(String item, long rev) {
+        return decode(mapper.selectDraftAt(new DraftKey(item, rev)), ReviewDraft.class);
+    }
+    @Override public List<ReviewDraft> draftHistory(String item) {
+        return mapper.selectDraftHistory(item).stream().map(value -> json.decode(value, ReviewDraft.class)).toList();
+    }
     @Override public void insertDraft(ReviewDraft draft) {
         one(mapper.insertDraft(new DraftRow(draft.taskItemId(), draft.rev(), draft.sourceSetRev(), json.encode(draft))));
     }
@@ -53,7 +59,7 @@ public final class MyBatisFormalReviewStore implements FormalReviewStore {
         mapper.reserveRequest(row(key, fingerprint, null));
         RequestRow stored = mapper.lockRequest(key);
         if (stored == null) throw new IllegalStateException("Request reservation missing");
-        if (!fingerprint.equals(stored.fingerprint()))
+        if (stored.payload() == null && !fingerprint.equals(stored.fingerprint()))
             throw new FormalProblem(409, "REQUEST_CONFLICT", "请求号已用于不同参数");
         return decode(stored.payload(), Receipt.class).map(r -> new StoredReceipt(stored.fingerprint(), r));
     }

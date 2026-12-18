@@ -244,6 +244,7 @@ public final class FormalTaskServiceTest {
         String disabledUser;
         String archivedRevision;
         boolean failAudit;
+        @Override public void lockMembershipScope(String team, MembershipLock mode) { }
         @Override public Set<Role> roles(String team, String user) {
             if (Objects.equals(user, disabledUser)) return Set.of();
             if (team.equals("G1")) {
@@ -284,6 +285,7 @@ public final class FormalTaskServiceTest {
         @Override public Optional<FormalTask> lockTask(String team, String taskId) { return Optional.ofNullable(tasks.get(taskId)).filter(t -> t.teamId().equals(team)); }
         @Override public void insert(FormalTask task) { tasks.put(task.id(), task); }
         @Override public void update(FormalTask before, FormalTask after) { equal(before, tasks.get(before.id())); tasks.put(after.id(), after); }
+        @Override public void recordCuratorHandoff(CuratorHandoff handoff) { throw new UnsupportedOperationException(); }
         @Override public Optional<Receipt> lockRequest(RequestKey key, String fingerprint) { return Optional.ofNullable(receipts.get(key)); }
         @Override public void completeRequest(RequestKey key, String fingerprint, FormalTask response) { receipts.put(key, new Receipt(fingerprint, response)); }
     }

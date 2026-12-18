@@ -90,6 +90,7 @@ public final class FormalExchangeChecks {
         fails("FORBIDDEN",() -> service.download("G","M",id));
         f.base.platform.disabledActor=null;
         eq(1,service.list("G","M",Status.COMPLETED,1,50).total());
+        eq(0,service.list("G","M",Status.COMPLETED,2,1).exports().size());
         eq(0,service.list("G2","M2",null,1,50).total());
         json.fail = true;
         CreateInput failure = new CreateInput(List.of(a.id()),List.of(Format.JSON),"failure");
@@ -312,7 +313,12 @@ public final class FormalExchangeChecks {
         }
         public void initialize(ExportRecord r){eq(null,records.put(r.id(),r));}
         public Optional<ExportRecord> lockExport(String t,String id){return Optional.ofNullable(records.get(id)).filter(r->r.teamId().equals(t));}
-        public List<ExportRecord> list(String t){return records.values().stream().filter(r->r.teamId().equals(t)).toList();}
+        public List<ExportRecord> list(String t,Status status,long offset,int size){
+            return records.values().stream().filter(r->r.teamId().equals(t)&&(status==null||r.status()==status))
+                    .sorted(Comparator.comparing(ExportRecord::createdAt).reversed().thenComparing(ExportRecord::id))
+                    .skip(offset).limit(size).toList();
+        }
+        public int count(String t,Status status){return (int)records.values().stream().filter(r->r.teamId().equals(t)&&(status==null||r.status()==status)).count();}
         public void update(ExportRecord before,ExportRecord after,byte[] bytes){eq(before,records.put(after.id(),after));if(bytes==null)archives.remove(after.id());else archives.put(after.id(),bytes.clone());}
         public Optional<byte[]> archive(String t,String id){return lockExport(t,id).map(r->archives.get(id));}
         public List<FormalTask> findByTeam(String t){return db.findByTeam(t);}
@@ -321,6 +327,7 @@ public final class FormalExchangeChecks {
         public Optional<FormalTask> lockTask(String t,String id){return db.lockTask(t,id);}
         public void insert(FormalTask t){db.insert(t);}
         public void update(FormalTask before,FormalTask after){db.update(before,after);}
+        public void recordCuratorHandoff(CuratorHandoff handoff){db.recordCuratorHandoff(handoff);}
         public Optional<FormalTaskStore.Receipt> lockRequest(RequestKey key,String f){return db.lockRequest(key,f);}
         public void completeRequest(RequestKey key,String f,FormalTask response){db.completeRequest(key,f,response);}
     }

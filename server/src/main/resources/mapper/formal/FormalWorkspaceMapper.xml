@@ -25,6 +25,10 @@
         SELECT payload FROM formal_review_round WHERE task_item_id = #{taskItemId} AND phase = #{phase}
         ORDER BY round_no DESC LIMIT 1
     </select>
+    <select id="selectRounds" resultType="string">
+        SELECT payload FROM formal_review_round WHERE task_item_id = #{taskItemId} AND phase = #{phase}
+        ORDER BY round_no DESC
+    </select>
     <insert id="insertRound">
         INSERT INTO formal_review_round (id, task_item_id, phase, round_no, source_rev, status, payload)
         VALUES (#{id}, #{taskItemId}, #{phase}, #{roundNo}, #{sourceRev}, #{status}, #{payload})

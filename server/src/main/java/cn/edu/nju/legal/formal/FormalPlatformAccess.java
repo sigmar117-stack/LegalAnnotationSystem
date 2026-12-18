@@ -7,6 +7,17 @@ import java.util.Set;
 /** Boundary to the platform and annotation modules; implementations must use real shared data. */
 public interface FormalPlatformAccess {
     enum Role { ADMIN, ANNOTATOR, CURATOR }
+    enum MembershipLock { SHARED, EXCLUSIVE }
+
+    /** Lock the stable team membership gate in the calling database transaction. */
+    void lockMembershipScope(String teamId, MembershipLock mode);
+
+    default Set<Role> lockedRoles(String teamId, String actorId, MembershipLock mode) {
+        if (actorId == null || actorId.isBlank())
+            throw new FormalProblem(401, "UNAUTHENTICATED", "请先登录");
+        lockMembershipScope(teamId, mode);
+        return roles(teamId, actorId);
+    }
 
     Set<Role> roles(String teamId, String actorId);
 

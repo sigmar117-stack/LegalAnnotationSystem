@@ -44,6 +44,12 @@ public final class FormalWorkspaceController {
         return Success.of(service.review(team, session.currentActorId(), id, phase));
     }
 
+    @GetMapping("/task-items/{id}/phase-review/history")
+    public Success<java.util.List<FormalWorkspaceService.RoundHistory>> phaseHistory(@PathVariable("teamId") String team,
+                @PathVariable("id") String id, @RequestParam("phase") Phase phase) {
+        return Success.of(service.phaseHistory(team, session.currentActorId(), id, phase));
+    }
+
     @PostMapping("/task-items/{id}/phase-review/decisions")
     public Success<Receipt> decide(@PathVariable("teamId") String team, @PathVariable("id") String id,
                                    @RequestBody FormalWorkspaceService.DecisionInput input) {

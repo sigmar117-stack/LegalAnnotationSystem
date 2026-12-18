@@ -37,10 +37,15 @@ public final class FormalTaskService {
                             List<String> annotatorIds) { }
     public record CreateInput(String name, String guideVersion, Instant deadline, String defaultCuratorId,
                               List<String> curatorIds, List<ItemInput> items, String requestId) { }
-    public record AddAssignment(String userId, Instant deadline) { }
+    public record AddAssignment(String userId, Instant deadline, String replacesAssignmentId) {
+        public AddAssignment(String userId, Instant deadline) { this(userId, deadline, null); }
+    }
     public record DeadlineUpdate(String assignmentId, Instant deadline) { }
     public record AdjustInput(List<AddAssignment> add, List<String> removeAssignmentIds,
                               List<DeadlineUpdate> deadlineUpdates, String requestId) { }
+    public record CuratorHandoffInput(String fromUserId, String toUserId, String reason, String requestId) { }
+    public record CuratorResponsibility(String taskId, String taskName, Stage stage, List<String> finalItemIds) { }
+    public record MemberHandoff(List<AssignmentView> assignments, List<CuratorResponsibility> curatorResponsibilities) { }
     public record Mutation(FormalTask task, boolean replayed) { }
     public record AssignmentView(String assignmentId, String taskItemId, String taskId,
                                  String documentTitle, String revisionId, String guideVersion,
@@ -128,6 +133,8 @@ public final class FormalTaskService {
             List<DeadlineUpdate> updates = validEntries(input.deadlineUpdates(), "期限调整");
             distinct(updates.stream().map(DeadlineUpdate::assignmentId).toList(), "期限调整指派");
             distinct(add.stream().map(AddAssignment::userId).toList(), "新标注员");
+            Set<String> explicitSources = new HashSet<>(distinct(add.stream().map(AddAssignment::replacesAssignmentId)
+                    .filter(Objects::nonNull).toList(), "明确的替换来源"));
             List<Assignment> assignments = new ArrayList<>(item.assignments());
             for (String id : remove) {
                 int index = activeIndex(assignments, id);
@@ -148,8 +155,12 @@ public final class FormalTaskService {
                 for (Assignment prior : assignments) {
                     if (prior.replacesAssignmentId() != null) replaced.add(prior.replacesAssignmentId());
                 }
-                String predecessor = assignments.stream().filter(a -> !a.active()
-                                && a.userId().equals(addition.userId()) && !replaced.contains(a.id()))
+                String predecessor = addition.replacesAssignmentId();
+                if (predecessor != null) {
+                    if (!remove.contains(predecessor) || replaced.contains(predecessor))
+                        throw FormalProblem.invalid("明确的替换来源必须是本次移除且尚未被替换的指派");
+                } else predecessor = assignments.stream().filter(a -> !a.active()
+                                && a.userId().equals(addition.userId()) && !replaced.contains(a.id()) && !explicitSources.contains(a.id()))
                         .map(Assignment::id).findFirst().orElse(null);
                 Assignment added = new Assignment(ids.get(), addition.userId(), addition.deadline(), true, Progress.NOT_STARTED, predecessor);
                 requireFuture(task, item, added);
@@ -160,6 +171,35 @@ public final class FormalTaskService {
             changed = changed.withStage(changed.stageAfterAssignmentChange());
             store.update(task, changed);
             platform.audit(actorId, teamId, itemId, "ADJUST_ASSIGNMENTS", clock.instant());
+            return changed;
+        });
+    }
+
+    /** Transfers all unfinished duties of one task curator and removes the old task-curator grant. */
+    public Mutation handoffCurator(String teamId, String actorId, String taskId, CuratorHandoffInput input) {
+        requireIdentifier(taskId, "任务号", 64);
+        if (input == null) throw FormalProblem.invalid("请提供裁定交接内容");
+        return mutate(teamId, actorId, "CURATOR_HANDOFF", input.requestId(), fingerprint(taskId, input), () -> {
+            FormalTask task = lock(teamId, taskId);
+            if (task.stage() == Stage.OUTPUT) throw FormalProblem.conflict("输出阶段的任务不可交接");
+            requireIdentifier(input.fromUserId(), "原裁定员", 128);
+            requireIdentifier(input.toUserId(), "新裁定员", 128);
+            if (input.fromUserId().equals(input.toUserId()) || !task.curatorIds().contains(input.fromUserId()))
+                throw FormalProblem.conflict("原裁定责任已变化或新旧负责人相同");
+            if (input.reason() == null || input.reason().isBlank()) throw FormalProblem.invalid("交接必须填写理由");
+            requireRole(teamId, input.toUserId(), CURATOR);
+            List<String> affected = task.items().stream().filter(i -> !i.finalized() && i.finalCuratorId().equals(input.fromUserId()))
+                    .map(Item::id).toList();
+            List<String> curators = new ArrayList<>(task.curatorIds());
+            curators.remove(input.fromUserId());
+            if (!curators.contains(input.toUserId())) curators.add(input.toUserId());
+            List<Item> items = task.items().stream().map(i -> affected.contains(i.id()) ? i.withFinalCurator(input.toUserId()) : i).toList();
+            FormalTask changed = task.withCurators(curators, items);
+            Instant now = clock.instant();
+            store.update(task, changed);
+            store.recordCuratorHandoff(new FormalTaskStore.CuratorHandoff(ids.get(), task.id(), input.fromUserId(),
+                    input.toUserId(), affected, actorId, input.reason(), now));
+            platform.audit(actorId, teamId, taskId, "CURATOR_HANDOFF", now);
             return changed;
         });
     }
@@ -196,25 +236,60 @@ public final class FormalTaskService {
     }
 
     public List<AssignmentView> assignmentsRequiringHandoff(String teamId, String adminId, String memberId) {
+        return memberHandoff(teamId, adminId, memberId).assignments();
+    }
+
+    public MemberHandoff memberHandoff(String teamId, String adminId, String memberId) {
         return store.transaction(() -> {
             requireAdmin(teamId, adminId);
-            return assignmentViews(teamId, memberId, null, true);
+            return handoffView(teamId, memberId);
         });
     }
 
+    /** Platform must invoke within the same outer transaction that removes the specified roles. */
+    public void requireMemberHandoffComplete(String teamId, String actorId, String memberId,
+                                             Set<FormalPlatformAccess.Role> removedRoles) {
+        store.transaction(() -> {
+            Set<FormalPlatformAccess.Role> caller = platform.lockedRoles(teamId, actorId, FormalPlatformAccess.MembershipLock.EXCLUSIVE);
+            if (!caller.contains(ADMIN) && (!Objects.equals(actorId, memberId) || caller.isEmpty()))
+                throw FormalProblem.forbidden();
+            if (removedRoles == null || removedRoles.isEmpty()) throw FormalProblem.invalid("请指定要撤销的身份");
+            MemberHandoff handoff = handoffView(teamId, memberId);
+            if ((removedRoles.contains(ANNOTATOR) && !handoff.assignments().isEmpty()) ||
+                    (removedRoles.contains(CURATOR) && !handoff.curatorResponsibilities().isEmpty()))
+                throw FormalProblem.conflict("成员仍有未交接的正式标注或裁定责任");
+            return null;
+        });
+    }
+
+    private MemberHandoff handoffView(String teamId, String memberId) {
+        requireIdentifier(memberId, "成员号", 128);
+        List<FormalTask> locked = store.findByTeam(teamId).stream().map(FormalTask::id).sorted()
+                .map(id -> lock(teamId, id)).toList();
+        List<CuratorResponsibility> curators = locked.stream()
+                .filter(t -> t.stage() != Stage.OUTPUT && t.curatorIds().contains(memberId))
+                .map(t -> new CuratorResponsibility(t.id(), t.name(), t.stage(), t.items().stream()
+                        .filter(i -> !i.finalized() && i.finalCuratorId().equals(memberId)).map(Item::id).toList()))
+                .toList();
+        return new MemberHandoff(assignmentViews(teamId, memberId, null, true, locked), curators);
+    }
+
     private List<AssignmentView> assignmentViews(String teamId, String userId, Progress progress, boolean handoff) {
+        return assignmentViews(teamId, userId, progress, handoff, store.findByTeam(teamId));
+    }
+
+    private List<AssignmentView> assignmentViews(String teamId, String userId, Progress progress, boolean handoff,
+                                                  List<FormalTask> taskList) {
         List<AssignmentView> result = new ArrayList<>();
-        Instant now = clock.instant();
-        for (FormalTask task : store.findByTeam(teamId)) {
+        for (FormalTask task : taskList) {
             if (!handoff && task.stage() == Stage.DRAFT) continue;
             for (Item item : task.items()) {
                 if (handoff && item.finalized()) continue;
                 for (Assignment a : item.activeAssignments()) {
                     if (!a.userId().equals(userId) || (progress != null && a.progress() != progress)) continue;
                     Instant deadline = task.effectiveDeadline(item, a);
-                    boolean canEdit = task.stage() == Stage.ANNOTATING && !item.finalized()
-                            && a.progress() != Progress.SUBMITTED && now.isBefore(deadline);
-                    List<String> actions = handoff ? List.of() : canEdit ? List.of("VIEW", "EDIT") : List.of("VIEW");
+                    // The assignment list grants access to the workspace; only the workspace knows the current round.
+                    List<String> actions = handoff ? List.of() : List.of("VIEW");
                     result.add(new AssignmentView(a.id(), item.id(), task.id(), title(teamId, item.revisionId()),
                             item.revisionId(), task.guideVersion(), a.progress(), deadline, actions));
                 }
@@ -253,7 +328,7 @@ public final class FormalTaskService {
 
     private Set<FormalPlatformAccess.Role> roles(String teamId, String actorId) {
         if (actorId == null || actorId.isBlank()) throw new FormalProblem(401, "UNAUTHENTICATED", "请先登录");
-        Set<FormalPlatformAccess.Role> result = platform.roles(teamId, actorId);
+        Set<FormalPlatformAccess.Role> result = platform.lockedRoles(teamId, actorId, FormalPlatformAccess.MembershipLock.SHARED);
         if (result.isEmpty()) throw FormalProblem.forbidden();
         return result;
     }
@@ -308,7 +383,15 @@ public final class FormalTaskService {
 
     /** Encode data with length framing so delimiters in user text cannot collide. */
     static String fingerprint(Object... values) {
-        String payload = Stream.of(values).map(FormalTaskService::encode).reduce("", String::concat);
+        return fingerprint(true, values);
+    }
+
+    static String legacyFingerprint(Object... values) {
+        return fingerprint(false, values);
+    }
+
+    private static String fingerprint(boolean typed, Object[] values) {
+        String payload = Stream.of(values).map(value -> encode(value, typed, false)).reduce("", String::concat);
         try {
             byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
                     .digest(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -318,22 +401,38 @@ public final class FormalTaskService {
         }
     }
 
-    private static String encode(Object value) {
+    private static String encode(Object value, boolean typed, boolean jsonValue) {
         if (value == null) return "N";
-        if (value instanceof List<?> list) return "L" + list.size() + ":" + list.stream().map(FormalTaskService::encode).reduce("", String::concat);
+        if (value instanceof List<?> list) return "L" + list.size() + ":" +
+                list.stream().map(entry -> encode(entry, typed, jsonValue)).reduce("", String::concat);
         if (value instanceof java.util.Map<?, ?> map) {
-            StringBuilder result = new StringBuilder("M").append(map.size()).append(':');
+            // The nonempty JSON-map marker distinguishes new digests from ambiguous historical map digests.
+            StringBuilder result = new StringBuilder(typed && !map.isEmpty() ? "J" : "M").append(map.size()).append(':');
             map.entrySet().stream().sorted(java.util.Comparator.comparing(e -> e.getKey().toString()))
-                    .forEach(e -> result.append(encode(e.getKey())).append(encode(e.getValue())));
+                    .forEach(e -> result.append(encode(e.getKey(), typed, false)).append(encode(e.getValue(), typed, true)));
             return result.toString();
         }
         if (value.getClass().isRecord()) {
             StringBuilder result = new StringBuilder("R");
             for (var component : value.getClass().getRecordComponents()) {
-                try { result.append(encode(component.getAccessor().invoke(value))); }
+                // Preserve prior assignment-request fingerprints when the new optional source is absent.
+                if (value instanceof AddAssignment addition && component.getName().equals("replacesAssignmentId")
+                        && addition.replacesAssignmentId() == null) continue;
+                try { result.append(encode(component.getAccessor().invoke(value), typed, false)); }
                 catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
             }
             return result.toString();
+        }
+        if (typed && jsonValue) {
+            if (value instanceof Number number) {
+                try {
+                    String text = new java.math.BigDecimal(number.toString()).stripTrailingZeros().toString();
+                    return "D" + text.length() + ":" + text;
+                } catch (NumberFormatException e) {
+                    throw FormalProblem.invalid("布局数字须为有限的 JSON 数值");
+                }
+            }
+            if (value instanceof Boolean bool) return bool ? "BT" : "BF";
         }
         String text = value.toString();
         return "S" + text.length() + ":" + text;

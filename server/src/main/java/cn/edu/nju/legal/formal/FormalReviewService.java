@@ -11,6 +11,7 @@ import cn.edu.nju.legal.formal.FormalWorkspace.Snapshot;
 import cn.edu.nju.legal.formal.FormalWorkspace.Submission;
 import cn.edu.nju.legal.formal.FormalWorkspace.Issue;
 import cn.edu.nju.legal.formal.FormalWorkspace.ReceiptKey;
+import static cn.edu.nju.legal.formal.FormalPlatformAccess.Role.*;
 
 /** Review, resolution and finalization share the task lock with submission and reassignment. */
 public final class FormalReviewService {
@@ -42,7 +43,65 @@ public final class FormalReviewService {
                              Long draftSourceSetRev, Snapshot snapshot, List<Source> sources, Map<String, Object> layout,
                              List<Dispute> disputes, List<String> allowedActions, FinalRecord finalRecord) { }
     public record Result(Receipt receipt, boolean replayed) { }
+    public record FinalSummary(String finalId, String taskId, String taskItemId, String title, String revisionId,
+                               String guideVersion, Instant finalizedAt, Stage stage, boolean exportable) { }
+    public record FinalPage(List<FinalSummary> finals, int total) { }
+    public record FinalView(FinalSummary summary, Document document, Snapshot snapshot, Map<String, Object> graph,
+                            Map<String, Object> layout, List<String> allowedActions) { }
+    public record HistoricalSubmission(String userId, boolean active, Submission submission) { }
     private record Scope(FormalTask task, Item item) { }
+
+    public FinalPage finals(String team, String actor, String taskId, int page, int size) {
+        if (page < 1 || size < 1 || size > 200) throw FormalProblem.invalid("分页参数无效");
+        return tasks.transaction(() -> {
+            Set<FormalPlatformAccess.Role> roles = platform.lockedRoles(team, actor, FormalPlatformAccess.MembershipLock.SHARED);
+            if (roles.isEmpty()) throw FormalProblem.forbidden();
+            List<FinalSummary> results = new ArrayList<>();
+            List<String> ids = tasks.findByTeam(team).stream().filter(t -> taskId == null || taskId.equals(t.id()))
+                    .map(FormalTask::id).sorted().toList();
+            if (taskId != null && ids.isEmpty()) throw FormalProblem.forbidden();
+            for (String id : ids) {
+                FormalTask task = tasks.lockTask(team, id).orElseThrow(FormalProblem::forbidden);
+                if (taskId != null && task.items().stream().noneMatch(i -> mayReadFinal(task, i, actor, roles)))
+                    throw FormalProblem.forbidden();
+                for (Item item : task.items()) {
+                    if (item.finalized() && mayReadFinal(task, item, actor, roles)) {
+                        FinalRecord record = review.finalRecord(item.id()).orElseThrow(() -> new IllegalStateException("Finalized item missing record"));
+                        results.add(summary(team, task, item, record, roles));
+                    }
+                }
+            }
+            results.sort(Comparator.comparing(FinalSummary::finalizedAt).reversed().thenComparing(FinalSummary::finalId));
+            int start = (int)Math.min((long)(page - 1) * size, results.size());
+            return new FinalPage(List.copyOf(results.subList(start, Math.min(start + size, results.size()))), results.size());
+        });
+    }
+
+    public FinalView finalView(String team, String actor, String finalId) {
+        return tasks.transaction(() -> {
+            Set<FormalPlatformAccess.Role> roles = platform.lockedRoles(team, actor, FormalPlatformAccess.MembershipLock.SHARED);
+            if (roles.isEmpty()) throw FormalProblem.forbidden();
+            String itemId = review.findItemByFinalId(team, finalId).orElseThrow(FormalProblem::forbidden);
+            FormalTask task = tasks.lockTask(team, tasks.findTaskIdByItem(team, itemId)
+                    .orElseThrow(FormalProblem::forbidden)).orElseThrow(FormalProblem::forbidden);
+            Item item = task.items().stream().filter(i -> i.id().equals(itemId) && i.finalized() &&
+                    mayReadFinal(task, i, actor, roles)).findFirst().orElseThrow(FormalProblem::forbidden);
+            FinalRecord record = review.finalRecord(itemId).filter(r -> r.id().equals(finalId)).orElseThrow(FormalProblem::forbidden);
+            return new FinalView(summary(team, task, item, record, roles), document(new Scope(task, item)),
+                    record.snapshot(), record.graph(), record.layout(), List.of("VIEW"));
+        });
+    }
+
+    private static boolean mayReadFinal(FormalTask task, Item item, String actor, Set<FormalPlatformAccess.Role> roles) {
+        return roles.contains(ADMIN) || (roles.contains(CURATOR) && task.curatorIds().contains(actor)) ||
+                (roles.contains(ANNOTATOR) && item.activeAssignments().stream().anyMatch(a -> a.userId().equals(actor)));
+    }
+
+    private FinalSummary summary(String team, FormalTask task, Item item, FinalRecord record, Set<FormalPlatformAccess.Role> roles) {
+        String title = platform.revision(team, item.revisionId()).orElseThrow(FormalProblem::forbidden).title();
+        return new FinalSummary(record.id(), task.id(), item.id(), title, record.revisionId(), record.guideVersion(),
+                record.finalizedAt(), task.stage(), roles.contains(ADMIN) && task.stage() == Stage.OUTPUT);
+    }
 
     public CandidateView candidates(String team, String actor, String itemId) {
         return tasks.transaction(() -> {
@@ -70,7 +129,7 @@ public final class FormalReviewService {
             List<String> actions = new ArrayList<>(List.of("VIEW", "SAVE", "DISPUTE", "RESOLVE_DISPUTE"));
             List<Dispute> disputes = review.disputes(itemId);
             if (actor.equals(scope.item.finalCuratorId()) && draft != null && draft.sourceSetRev() == scope.item.sourceSetRev()
-                    && disputes.stream().noneMatch(d -> d.kind() == DisputeKind.CORE && d.status() == DisputeStatus.OPEN))
+                    && disputes.stream().noneMatch(d -> d.status() == DisputeStatus.OPEN))
                 actions.add("FINALIZE");
             return new ReviewView(itemId, scope.task.stage(), document, draft == null ? 0 : draft.rev(), scope.item.sourceSetRev(),
                     draft == null ? null : draft.sourceSetRev(), snapshot, draft == null ? List.of() : draft.sources(),
@@ -82,7 +141,8 @@ public final class FormalReviewService {
         if (input == null) throw FormalProblem.invalid("请提供裁定稿");
         return tasks.transaction(() -> {
             Scope scope = scope(team, actor, itemId);
-            return mutate(team, actor, "SAVE_REVIEW", input.requestId(), FormalTaskService.fingerprint(itemId, input), () -> {
+            return mutate(team, actor, "SAVE_REVIEW", input.requestId(), FormalTaskService.fingerprint(itemId, input),
+                    prior -> sameLegacySave(itemId, input, prior), () -> {
                 requireWritable(scope);
                 requireSource(scope, input.sourceSetRev());
                 ReviewDraft prior = review.latestDraft(itemId).orElse(null);
@@ -100,6 +160,35 @@ public final class FormalReviewService {
                 platform.audit(actor, team, itemId, "SAVE_REVIEW", now);
                 return new Receipt(itemId, next.rev(), next.sourceSetRev(), null, scope.task.stage(), now);
             });
+        });
+    }
+
+    private boolean sameLegacySave(String itemId, SaveInput input, StoredReceipt prior) {
+        if (prior.response().reviewRev() == null ||
+                !FormalTaskService.legacyFingerprint(itemId, input).equals(prior.fingerprint())) return false;
+        return review.draftAt(itemId, prior.response().reviewRev()).filter(d -> d.rev() - 1 == input.expectedRev() &&
+                d.sourceSetRev() == input.sourceSetRev() &&
+                FormalTaskService.fingerprint(d.snapshot(), d.sources().stream().map(Source::input).toList(), d.layout())
+                        .equals(FormalTaskService.fingerprint(input.snapshot(), input.sources(), FormalWorkspace.frozenMap(input.layout())))).isPresent();
+    }
+
+    public List<ReviewDraft> history(String team, String actor, String itemId) {
+        return tasks.transaction(() -> {
+            Scope scope = scope(team, actor, itemId);
+            if (!scope.item.finalized()) requireCollected(scope);
+            return review.draftHistory(itemId);
+        });
+    }
+
+    public List<HistoricalSubmission> submissionHistory(String team, String actor, String itemId) {
+        return tasks.transaction(() -> {
+            Scope scope = scope(team, actor, itemId);
+            if (!scope.item.finalized()) requireCollected(scope);
+            List<HistoricalSubmission> history = new ArrayList<>();
+            for (Assignment assignment : scope.item.assignments())
+                work.submission(assignment.id()).ifPresent(s ->
+                        history.add(new HistoricalSubmission(assignment.userId(), assignment.active(), s)));
+            return List.copyOf(history);
         });
     }
 
@@ -161,8 +250,8 @@ public final class FormalReviewService {
                 requireSource(scope, draft.sourceSetRev());
                 if (draft.rev() != input.reviewRev()) throw draftChanged(draft.rev());
                 List<Dispute> disputes = review.disputes(itemId);
-                if (disputes.stream().anyMatch(d -> d.kind() == DisputeKind.CORE && d.status() == DisputeStatus.OPEN))
-                    throw FormalProblem.conflict("仍有未决核心争议，不能定稿");
+                if (disputes.stream().anyMatch(d -> d.status() == DisputeStatus.OPEN))
+                    throw FormalProblem.conflict("仍有未处理争议，不能定稿");
                 List<Candidate> candidates = loadCandidates(scope);
                 validate(scope, draft.snapshot(), true);
                 FormalReviewSources.validate(draft.snapshot(), draft.sources().stream().map(Source::input).toList(), candidates);
@@ -184,7 +273,8 @@ public final class FormalReviewService {
 
     private Scope scope(String team, String actor, String itemId) {
         if (!hasText(actor)) throw new FormalProblem(401, "UNAUTHENTICATED", "请先登录");
-        if (!platform.roles(team, actor).contains(FormalPlatformAccess.Role.CURATOR)) throw FormalProblem.forbidden();
+        if (!platform.lockedRoles(team, actor, FormalPlatformAccess.MembershipLock.SHARED).contains(CURATOR))
+            throw FormalProblem.forbidden();
         FormalTask task = tasks.lockTask(team, tasks.findTaskIdByItem(team, itemId)
                 .orElseThrow(FormalProblem::forbidden)).orElseThrow(FormalProblem::forbidden);
         if (!task.curatorIds().contains(actor)) throw FormalProblem.forbidden();
@@ -268,12 +358,17 @@ public final class FormalReviewService {
     }
 
     private Result mutate(String team, String actor, String operation, String requestId, String fingerprint, Supplier<Receipt> action) {
+        return mutate(team, actor, operation, requestId, fingerprint, prior -> false, action);
+    }
+
+    private Result mutate(String team, String actor, String operation, String requestId, String fingerprint,
+                          java.util.function.Predicate<StoredReceipt> legacyMatch, Supplier<Receipt> action) {
         if (!hasText(requestId) || requestId.length() > 128) throw FormalProblem.invalid("请求号无效");
         ReceiptKey key = new ReceiptKey(team, actor, operation, requestId);
         Optional<StoredReceipt> prior = review.lockRequest(key, fingerprint);
         if (prior.isPresent()) {
-            if (!fingerprint.equals(prior.get().fingerprint()))
-                throw new FormalProblem(409, "REQUEST_CONFLICT", "请求号已用于不同参数");
+            if (!fingerprint.equals(prior.get().fingerprint()) && !legacyMatch.test(prior.get()))
+                throw new FormalProblem(409, "REQUEST_CONFLICT", "请求号已用于不同参数或历史回执无法核对，请刷新裁定稿");
             return new Result(prior.get().response(), true);
         }
         Receipt result = action.get();

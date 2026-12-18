@@ -31,6 +31,9 @@ public final class MyBatisFormalWorkspaceStore implements FormalWorkspaceStore {
     @Override public Optional<Round> latestRound(String item, Phase phase) {
         return decode(mapper.selectLatestRound(new RoundKey(item, phase)), Round.class);
     }
+    @Override public List<Round> rounds(String item, Phase phase) {
+        return mapper.selectRounds(new RoundKey(item, phase)).stream().map(value -> json.decode(value, Round.class)).toList();
+    }
     private RoundRow row(Round before, Round after) {
         return new RoundRow(after.id(), after.taskItemId(), after.phase(), after.roundNo(),
                 after.phaseSourceRev(), before.phaseSourceRev(), after.status(), before.status(), json.encode(after));
@@ -54,7 +57,8 @@ public final class MyBatisFormalWorkspaceStore implements FormalWorkspaceStore {
         mapper.reserveRequest(row(key, fingerprint, null));
         RequestRow stored = mapper.lockRequest(key);
         if (stored == null) throw new IllegalStateException("Request reservation missing");
-        if (!fingerprint.equals(stored.fingerprint())) throw new FormalProblem(409, "REQUEST_CONFLICT", "请求号已用于不同参数");
+        if (stored.payload() == null && !fingerprint.equals(stored.fingerprint()))
+            throw new FormalProblem(409, "REQUEST_CONFLICT", "请求号已用于不同参数");
         return decode(stored.payload(), Receipt.class).map(r -> new StoredReceipt(stored.fingerprint(), r));
     }
     @Override public void completeRequest(ReceiptKey key, String fingerprint, Receipt response) {

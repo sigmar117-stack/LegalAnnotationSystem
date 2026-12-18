@@ -101,6 +101,17 @@ public final class FormalTaskController {
         return Success.of(new AdjustResponse(item, item.assignments(), task.stage(), item.sourceSetRev()));
     }
 
+    @PatchMapping("/tasks/{id}/curators")
+    public Success<TaskResponse> handoffCurator(@PathVariable("teamId") String teamId, @PathVariable("id") String taskId,
+                                               @RequestBody FormalTaskService.CuratorHandoffInput input) {
+        return Success.of(TaskResponse.from(service.handoffCurator(teamId, session.currentActorId(), taskId, input).task()));
+    }
+
+    @GetMapping("/members/{id}/formal-handoff")
+    public Success<FormalTaskService.MemberHandoff> handoff(@PathVariable("teamId") String teamId, @PathVariable("id") String memberId) {
+        return Success.of(service.memberHandoff(teamId, session.currentActorId(), memberId));
+    }
+
     private static void validatePage(int page, int size) {
         if (page < 1 || size < 1 || size > 200) throw FormalProblem.invalid("页码必须大于0，单页数量须为1至200");
     }

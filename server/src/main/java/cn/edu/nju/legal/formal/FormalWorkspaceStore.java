@@ -11,6 +11,7 @@ public interface FormalWorkspaceStore {
     void updateDraft(long expectedRev, Draft draft);
 
     Optional<Round> latestRound(String taskItemId, Phase phase);
+    List<Round> rounds(String taskItemId, Phase phase);
     void insertRound(Round round);
     void updateRound(Round before, Round after);
     List<PhaseSubmission> phaseSubmissions(String roundId);

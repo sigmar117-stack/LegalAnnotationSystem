@@ -24,8 +24,16 @@
     <select id="lockExport" resultType="string">
         SELECT payload FROM formal_export WHERE team_id = #{teamId} AND id = #{id} AND payload IS NOT NULL FOR UPDATE
     </select>
-    <select id="selectByTeam" resultType="string">
-        SELECT payload FROM formal_export WHERE team_id = #{teamId} AND payload IS NOT NULL ORDER BY created_at DESC, id
+    <sql id="listFilter">
+        WHERE team_id = #{teamId} AND payload IS NOT NULL
+        <if test="status != null">AND status = #{status}</if>
+    </sql>
+    <select id="selectPage" resultType="string">
+        SELECT payload FROM formal_export <include refid="listFilter"/>
+        ORDER BY created_at DESC, id LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="countByTeam" resultType="int">
+        SELECT COUNT(*) FROM formal_export <include refid="listFilter"/>
     </select>
     <update id="update">
         UPDATE formal_export SET status = #{status}, payload = #{payload}, artifact = #{archive,jdbcType=LONGVARBINARY}

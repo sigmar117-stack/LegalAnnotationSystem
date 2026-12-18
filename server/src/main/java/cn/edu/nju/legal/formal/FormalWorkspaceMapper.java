@@ -17,6 +17,7 @@ public interface FormalWorkspaceMapper {
     int insertDraft(DraftRow row);
     int updateDraft(DraftRow row);
     String selectLatestRound(RoundKey key);
+    List<String> selectRounds(RoundKey key);
     int insertRound(RoundRow row);
     int updateRound(RoundRow row);
     List<String> selectPhaseSubmissions(String roundId);

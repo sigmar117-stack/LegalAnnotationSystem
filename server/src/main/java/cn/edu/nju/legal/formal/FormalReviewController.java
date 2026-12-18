@@ -26,9 +26,33 @@ public final class FormalReviewController {
         return Success.of(service.candidates(team, session.currentActorId(), id));
     }
 
+    @GetMapping("/finals")
+    public Success<FinalPage> finals(@PathVariable("teamId") String team,
+                                    @RequestParam(name="taskId",required=false) String taskId,
+                                    @RequestParam(name="page",defaultValue="1") int page,
+                                    @RequestParam(name="size",defaultValue="50") int size) {
+        return Success.of(service.finals(team, session.currentActorId(), taskId, page, size));
+    }
+
+    @GetMapping("/finals/{id}")
+    public Success<FinalView> finalView(@PathVariable("teamId") String team, @PathVariable("id") String finalId) {
+        return Success.of(service.finalView(team, session.currentActorId(), finalId));
+    }
+
     @GetMapping("/workspaces/review/{id}")
     public Success<ReviewView> workspace(@PathVariable("teamId") String team, @PathVariable("id") String id) {
         return Success.of(service.workspace(team, session.currentActorId(), id));
+    }
+
+    @GetMapping("/workspaces/review/{id}/history")
+    public Success<java.util.List<ReviewDraft>> history(@PathVariable("teamId") String team, @PathVariable("id") String itemId) {
+        return Success.of(service.history(team, session.currentActorId(), itemId));
+    }
+
+    @GetMapping("/task-items/{id}/submission-history")
+    public Success<java.util.List<HistoricalSubmission>> submissionHistory(@PathVariable("teamId") String team,
+                @PathVariable("id") String itemId) {
+        return Success.of(service.submissionHistory(team, session.currentActorId(), itemId));
     }
 
     @PutMapping("/workspaces/review/{id}/draft")

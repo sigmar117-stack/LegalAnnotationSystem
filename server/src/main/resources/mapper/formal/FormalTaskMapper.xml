@@ -40,6 +40,15 @@
     <insert id="insertCurator">
         INSERT INTO formal_task_curator (task_id, user_id) VALUES (#{taskId}, #{userId})
     </insert>
+    <delete id="deleteCurator">
+        DELETE FROM formal_task_curator WHERE task_id = #{taskId} AND user_id = #{userId}
+    </delete>
+    <insert id="insertCuratorHandoff">
+        INSERT INTO formal_curator_handoff (id, task_id, from_user_id, to_user_id, affected_items_json, actor_id, reason, handed_off_at)
+        VALUES (#{id}, #{taskId}, #{fromUserId}, #{toUserId},
+        JSON_ARRAY(<foreach collection="affectedItemIds" item="itemId" separator=",">#{itemId}</foreach>),
+        #{actorId}, #{reason}, #{at})
+    </insert>
     <insert id="insertAssignment">
         INSERT INTO formal_assignment (id, task_item_id, user_id, deadline, active, progress, replaces_assignment_id)
         VALUES (#{id}, #{taskItemId}, #{userId}, #{deadline}, #{active}, #{progress}, #{replacesAssignmentId})
@@ -48,7 +57,7 @@
         UPDATE formal_task SET stage = #{stage} WHERE id = #{id} AND team_id = #{teamId}
     </update>
     <update id="updateItem">
-        UPDATE formal_task_item SET source_set_rev = #{sourceSetRev}, finalized = #{finalized}
+        UPDATE formal_task_item SET source_set_rev = #{sourceSetRev}, finalized = #{finalized}, final_curator_id = #{finalCuratorId}
         WHERE id = #{id} AND task_id = #{taskId}
     </update>
     <update id="updateAssignment">
