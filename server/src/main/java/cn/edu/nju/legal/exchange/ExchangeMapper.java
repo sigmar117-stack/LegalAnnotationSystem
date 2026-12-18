@@ -1,0 +1,20 @@
+package cn.edu.nju.legal.exchange;
+
+import java.time.Instant;
+import java.util.List;
+import static cn.edu.nju.legal.exchange.ExchangeData.*;
+
+public interface ExchangeMapper {
+    record Key(String teamId,String id) { }
+    record RequestKey(String teamId,String actorId,String requestId) { }
+    record RequestRow(String id,String fingerprint,String payload) { }
+    record Row(String id,String teamId,String actorId,String requestId,String fingerprint,Instant createdAt,
+               Status status,Status expectedStatus,String payload,byte[] archive) { }
+    int reserve(Row row);
+    RequestRow lockRequest(RequestKey key);
+    int initialize(Row row);
+    String lockExport(Key key);
+    List<String> selectByTeam(String teamId);
+    int update(Row row);
+    byte[] selectArchive(Key key);
+}

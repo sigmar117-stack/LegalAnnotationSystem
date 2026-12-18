@@ -40,6 +40,9 @@ public final class MyBatisFormalReviewStore implements FormalReviewStore {
     @Override public Optional<FinalRecord> finalRecord(String item) {
         return decode(mapper.selectFinal(item), FinalRecord.class);
     }
+    @Override public Optional<String> findItemByFinalId(String team, String finalId) {
+        return Optional.ofNullable(mapper.selectItemByFinalId(new FinalKey(team, finalId)));
+    }
     @Override public void insertFinal(FinalRecord record) {
         one(mapper.insertFinal(new FinalRow(record.id(), record.taskItemId(), record.reviewRev(), record.sourceSetRev(), json.encode(record))));
     }

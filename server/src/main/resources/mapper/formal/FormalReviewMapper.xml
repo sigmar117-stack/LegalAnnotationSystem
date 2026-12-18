@@ -32,6 +32,12 @@
     <select id="selectFinal" resultType="string">
         SELECT payload FROM formal_final WHERE task_item_id = #{taskItemId}
     </select>
+    <select id="selectItemByFinalId" resultType="string">
+        SELECT f.task_item_id FROM formal_final f
+        JOIN formal_task_item i ON i.id = f.task_item_id
+        JOIN formal_task t ON t.id = i.task_id
+        WHERE t.team_id = #{teamId} AND f.id = #{finalId}
+    </select>
     <insert id="insertFinal">
         INSERT INTO formal_final (id, task_item_id, review_rev, source_set_rev, payload)
         VALUES (#{id}, #{taskItemId}, #{reviewRev}, #{sourceSetRev}, #{payload})

@@ -150,3 +150,19 @@ CREATE TABLE IF NOT EXISTS formal_review_request (
     payload JSON NULL,
     PRIMARY KEY (team_id, actor_id, operation, request_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Stage 4. Reserve a request and its frozen final-version inputs together.
+-- The completed archive and status are updated in the same transaction.
+CREATE TABLE IF NOT EXISTS formal_export (
+    id VARCHAR(64) PRIMARY KEY,
+    team_id VARCHAR(128) NOT NULL,
+    actor_id VARCHAR(128) NOT NULL,
+    request_id VARCHAR(128) NOT NULL,
+    fingerprint CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    created_at DATETIME(6) NOT NULL,
+    status ENUM('PENDING','GENERATING','COMPLETED','FAILED','CANCELLED') NOT NULL,
+    payload JSON NULL,
+    artifact LONGBLOB NULL,
+    UNIQUE KEY uq_formal_export_request (team_id, actor_id, request_id),
+    INDEX ix_formal_export_team_created (team_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

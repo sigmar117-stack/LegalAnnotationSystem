@@ -8,6 +8,7 @@ public interface FormalReviewMapper {
     record DraftRow(String taskItemId, long rev, long sourceSetRev, String payload) { }
     record DisputeRow(String id, String taskItemId, long sourceSetRev, DisputeStatus status, String payload) { }
     record FinalRow(String id, String taskItemId, long reviewRev, long sourceSetRev, String payload) { }
+    record FinalKey(String teamId, String finalId) { }
     record RequestRow(String teamId, String actorId, String operation, String requestId, String fingerprint, String payload) { }
 
     String selectLatestDraft(String taskItemId);
@@ -16,6 +17,7 @@ public interface FormalReviewMapper {
     int insertDispute(DisputeRow row);
     int resolveDispute(DisputeRow row);
     String selectFinal(String taskItemId);
+    String selectItemByFinalId(FinalKey key);
     int insertFinal(FinalRow row);
     int reserveRequest(RequestRow row);
     RequestRow lockRequest(ReceiptKey key);

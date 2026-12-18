@@ -34,6 +34,11 @@ public final class FormalWorkspaceService {
 
     public record SaveInput(long expectedRev, String phaseContext, String requestId,
                             Snapshot snapshot, Map<String, Object> layout) { }
+    public record ImportInput(long expectedRev, String phaseContext, String requestId, String fileSha256) { }
+    @FunctionalInterface
+    public interface ImportProjector {
+        Snapshot project(Document document, String guideVersion, Phase phase, Snapshot approvedSeed);
+    }
     public record PhaseInput(Phase phase, long draftRev, String requestId) { }
     public record SubmitInput(long draftRev, String requestId) { }
     public record DecisionInput(Phase phase, int roundNo, long phaseSourceRev, Decision decision,
@@ -80,25 +85,45 @@ public final class FormalWorkspaceService {
         return tasks.transaction(() -> {
             Scope s = scope(team, actor, assignment);
             return mutate(team, actor, "SAVE_DRAFT", input.requestId, FormalTaskService.fingerprint(assignment, input), () -> {
-                Instant now = clock.instant();
-                requireWritable(s, now);
-                Context c = context(s);
-                if (!c.token().equals(input.phaseContext)) throw conflict("DRAFT_CHANGED", "标注阶段已更新，请重新载入");
-                if (collected(c, assignment)) throw FormalProblem.conflict("本轮分步稿已经提交");
-                Draft prior = work.draft(assignment).orElse(null);
-                long rev = prior == null ? 0 : prior.rev();
-                if (input.expectedRev != rev) throw new FormalProblem(409, "VERSION_CONFLICT",
-                        "草稿版本已变更", List.of(), rev);
-                validate(s, c, input.snapshot, assignment, false);
-                Draft next = new Draft(assignment, rev + 1, c.token(), input.snapshot, input.layout, now);
-                if (prior == null) work.insertDraft(next); else work.updateDraft(rev, next);
-                if (s.assignment.progress() == Progress.NOT_STARTED)
-                    tasks.update(s.task, changeProgress(s, Progress.IN_PROGRESS, false));
-                platform.audit(actor, team, assignment, "SAVE_FORMAL_DRAFT", now);
-                return new Receipt(assignment, assignment, next.rev(), c.phase, c.round.roundNo(),
-                        c.round.phaseSourceRev(), s.task.stage(), now);
+                return persistDraft(s, actor, input.expectedRev, input.phaseContext,
+                        c -> input.snapshot, input.layout, "SAVE_FORMAL_DRAFT");
             });
         });
+    }
+
+    public Result importDraft(String team, String actor, String assignment, ImportInput input, ImportProjector projector) {
+        if (input == null || input.fileSha256 == null || !input.fileSha256.matches("[a-f0-9]{64}"))
+            throw FormalProblem.invalid("请提供有效的交换文件摘要");
+        return tasks.transaction(() -> {
+            Scope s = scope(team, actor, assignment);
+            return mutate(team, actor, "IMPORT_DRAFT", input.requestId, FormalTaskService.fingerprint(assignment, input), () ->
+                    persistDraft(s, actor, input.expectedRev, input.phaseContext,
+                            c -> projector.project(document(s), s.task.guideVersion(), c.phase, forAssignment(c.seed, assignment)),
+                            Map.of(), "IMPORT_FORMAL_DRAFT"));
+        });
+    }
+
+    private Receipt persistDraft(Scope s, String actor, long expectedRev, String phaseContext,
+                                 java.util.function.Function<Context, Snapshot> snapshotFor,
+                                 Map<String, Object> layout, String action) {
+        Instant now = clock.instant();
+        requireWritable(s, now);
+        Context c = context(s);
+        String assignment = s.assignment.id();
+        if (!c.token().equals(phaseContext)) throw conflict("DRAFT_CHANGED", "标注阶段已更新，请重新载入");
+        if (collected(c, assignment)) throw FormalProblem.conflict("本轮分步稿已经提交");
+        Draft prior = work.draft(assignment).orElse(null);
+        long rev = prior == null ? 0 : prior.rev();
+        if (expectedRev != rev) throw new FormalProblem(409, "VERSION_CONFLICT", "草稿版本已变更", List.of(), rev);
+        Snapshot snapshot = snapshotFor.apply(c);
+        validate(s, c, snapshot, assignment, false);
+        Draft next = new Draft(assignment, rev + 1, c.token(), snapshot, layout, now);
+        if (prior == null) work.insertDraft(next); else work.updateDraft(rev, next);
+        if (s.assignment.progress() == Progress.NOT_STARTED)
+            tasks.update(s.task, changeProgress(s, Progress.IN_PROGRESS, false));
+        platform.audit(actor, s.task.teamId(), assignment, action, now);
+        return new Receipt(assignment, assignment, next.rev(), c.phase, c.round.roundNo(),
+                c.round.phaseSourceRev(), s.task.stage(), now);
     }
 
     public Result submitPhase(String team, String actor, String assignment, PhaseInput input) {

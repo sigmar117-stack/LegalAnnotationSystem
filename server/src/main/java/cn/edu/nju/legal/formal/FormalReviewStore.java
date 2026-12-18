@@ -13,6 +13,7 @@ public interface FormalReviewStore {
     void insertDispute(Dispute dispute);
     void resolveDispute(Dispute before, Dispute after);
     Optional<FinalRecord> finalRecord(String taskItemId);
+    Optional<String> findItemByFinalId(String teamId, String finalId);
     void insertFinal(FinalRecord record);
     Optional<StoredReceipt> lockRequest(ReceiptKey key, String fingerprint);
     void completeRequest(ReceiptKey key, String fingerprint, Receipt response);

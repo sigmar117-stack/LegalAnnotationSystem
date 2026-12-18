@@ -130,15 +130,19 @@ public final class FormalWorkspaceServiceTest {
 
     static final class Platform implements FormalPlatformAccess {
         boolean failAudit;
+        String disabledActor;
+        String failAction;
         public Set<Role> roles(String team,String actor) {
+            if (Objects.equals(disabledActor,actor)) return Set.of();
+            if ("G2".equals(team) && "M2".equals(actor)) return Set.of(Role.ADMIN);
             if (!"G".equals(team)) return Set.of();
             if (actor.equals("M")) return Set.of(Role.ADMIN);
             return actor.equals("C") || actor.equals("OTHER") ? Set.of(Role.CURATOR) : Set.of(Role.ANNOTATOR);
         }
-        public Optional<Revision> revision(String team,String id) { return Optional.of(new Revision(id,id,true,false)); }
+        public Optional<Revision> revision(String team,String id) { return Optional.of(new Revision(id,id,true,false,"document-"+id)); }
         public boolean guideAvailable(String team,String version) { return true; }
         public void audit(String actor,String team,String object,String action,Instant at) {
-            if (failAudit) throw new IllegalStateException("audit failure");
+            if (failAudit || Objects.equals(failAction,action)) throw new IllegalStateException("audit failure");
         }
     }
 
@@ -146,7 +150,8 @@ public final class FormalWorkspaceServiceTest {
         BigDecimal percent = BigDecimal.TEN;
         boolean reject;
         FormalReview.DifferenceReport report;
-        public Optional<Document> document(String team,String revision) { return Optional.of(new Document(revision,"甲已交货。乙应付款。",new Range(0,10))); }
+        final Map<String, Document> documents = new HashMap<>();
+        public Optional<Document> document(String team,String revision) { return Optional.ofNullable(documents.getOrDefault(revision,new Document(revision,"甲已交货。乙应付款。",new Range(0,10)))); }
         public List<Issue> validate(Document d,Snapshot s,Phase p,boolean complete) {
             return reject ? List.of(new Issue("r1","kind","INVALID")) : List.of();
         }
@@ -155,6 +160,10 @@ public final class FormalWorkspaceServiceTest {
             return report == null ? new FormalReview.DifferenceReport("test", List.of()) : report;
         }
         public Map<String,Object> compile(Document d,Snapshot s) { return Map.of("nodes",s.elements().size()); }
+        public List<Group> exchangeGroups(Document d,Snapshot s,Map<String,Object> graph) {
+            return s.relations().stream().filter(r -> r.kind().equals("I") || r.kind().equals("J"))
+                    .map(r -> new Group(r.relationId(),r.kind(),r.args())).toList();
+        }
     }
 
     static final class Memory implements FormalTaskStore, FormalWorkspaceStore {

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.edu.nju.legal.exchange.ExchangeMapper">
+    <resultMap id="request" type="cn.edu.nju.legal.exchange.ExchangeMapper$RequestRow">
+        <constructor>
+            <arg column="id" javaType="java.lang.String"/>
+            <arg column="fingerprint" javaType="java.lang.String"/>
+            <arg column="payload" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+    <insert id="reserve">
+        INSERT INTO formal_export (id, team_id, actor_id, request_id, fingerprint, created_at, status)
+        VALUES (#{id}, #{teamId}, #{actorId}, #{requestId}, #{fingerprint}, #{createdAt}, #{status})
+        ON DUPLICATE KEY UPDATE request_id = request_id
+    </insert>
+    <select id="lockRequest" resultMap="request">
+        SELECT id, fingerprint, payload FROM formal_export WHERE team_id = #{teamId} AND actor_id = #{actorId}
+        AND request_id = #{requestId} FOR UPDATE
+    </select>
+    <update id="initialize">
+        UPDATE formal_export SET payload = #{payload} WHERE id = #{id} AND team_id = #{teamId}
+        AND fingerprint = #{fingerprint} AND payload IS NULL
+    </update>
+    <select id="lockExport" resultType="string">
+        SELECT payload FROM formal_export WHERE team_id = #{teamId} AND id = #{id} AND payload IS NOT NULL FOR UPDATE
+    </select>
+    <select id="selectByTeam" resultType="string">
+        SELECT payload FROM formal_export WHERE team_id = #{teamId} AND payload IS NOT NULL ORDER BY created_at DESC, id
+    </select>
+    <update id="update">
+        UPDATE formal_export SET status = #{status}, payload = #{payload}, artifact = #{archive,jdbcType=LONGVARBINARY}
+        WHERE team_id = #{teamId} AND id = #{id} AND status = #{expectedStatus}
+    </update>
+    <select id="selectArchive" resultType="_byte[]">
+        SELECT artifact FROM formal_export WHERE team_id = #{teamId} AND id = #{id} AND status = 'COMPLETED'
+    </select>
+</mapper>

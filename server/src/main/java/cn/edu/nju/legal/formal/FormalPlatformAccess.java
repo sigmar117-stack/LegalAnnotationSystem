@@ -16,5 +16,9 @@ public interface FormalPlatformAccess {
 
     void audit(String actorId, String teamId, String objectId, String action, Instant at);
 
-    record Revision(String id, String title, boolean confirmed, boolean archived) { }
+    record Revision(String id, String title, boolean confirmed, boolean archived, String documentId) {
+        public Revision(String id, String title, boolean confirmed, boolean archived) {
+            this(id, title, confirmed, archived, null);
+        }
+    }
 }

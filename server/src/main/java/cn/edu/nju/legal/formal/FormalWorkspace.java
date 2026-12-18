@@ -15,6 +15,9 @@ public final class FormalWorkspace {
     public record Document(String revisionId, String text, Range reasonRange) { }
     public record Element(String id, Integer seq, int start, int end, String code, String sub) { }
     public record Ref(String op, String id) { }
+    public record Group(String id, String kind, List<Ref> members) {
+        public Group { members = List.copyOf(members); }
+    }
     public record Relation(String relationId, String kind, List<Ref> args) {
         public Relation { args = List.copyOf(args); }
     }
@@ -76,7 +79,7 @@ public final class FormalWorkspace {
     }
 
     /** Layout and graph are opaque JSON trees, copied at recording time. */
-    static Map<String, Object> frozenMap(Map<String, Object> input) {
+    public static Map<String, Object> frozenMap(Map<String, Object> input) {
         if (input == null) return Map.of();
         Map<String, Object> copy = new LinkedHashMap<>();
         input.forEach((key, value) -> copy.put(key, freeze(value)));

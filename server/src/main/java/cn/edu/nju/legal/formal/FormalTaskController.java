@@ -31,7 +31,7 @@ public final class FormalTaskController {
     }
 
     public record Success<T>(boolean ok, T data) {
-        static <T> Success<T> of(T data) { return new Success<>(true, data); }
+        public static <T> Success<T> of(T data) { return new Success<>(true, data); }
     }
 
     public record StartInput(String requestId) { }

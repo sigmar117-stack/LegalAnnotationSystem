@@ -20,4 +20,7 @@ public interface FormalAnnotationAccess {
 
     /** Builds graph from the same validated immutable snapshot that will be submitted. */
     Map<String, Object> compile(Document document, Snapshot snapshot);
+
+    /** Exchange groups reference stable element/relation IDs in the snapshot and use the frozen graph. */
+    List<Group> exchangeGroups(Document document, Snapshot snapshot, Map<String, Object> graph);
 }

@@ -1,6 +1,6 @@
 # 正式标注 API 契约
 
-阶段1至3的路径已在正式模块实现，阶段4为接口契约。字段和状态语义用于前后端联调。正式实现应跟随 `docs/api/common.md` 与 `docs/api/annotation.md` 的公共约定，变更在对应 PR 中同步给调用方。
+阶段1至4的路径已在正式模块实现。字段和状态语义用于前后端联调。正式实现应跟随 `docs/api/common.md` 与 `docs/api/annotation.md` 的公共约定，变更在对应 PR 中同步给调用方。
 
 ## 1. 请求与返回约定
 
@@ -163,17 +163,48 @@ Content-Type: application/json
 
 | 方法与路径 | 请求主要字段 | 返回 | 权限 |
 | --- | --- | --- | --- |
-| `POST G/exports` | finalIds、formats、requestId | exportId、status、manifest | 有输出权限的本团管理员 |
-| `GET G/exports` | 可选状态与分页 | exports、total | 本团管理员 |
-| `GET G/exports/{id}/file` | 无 | 文件流；未生成完成时返回状态 | 下载时重新核验团体权限 |
-| `POST G/workspaces/annotation/{assignmentId}/imports` | 文件、expectedRev、requestId（multipart） | draftRev、importReport | 本人有权编辑的指派 |
+| `POST G/exports` | finalIds、formats、requestId | exportId、status、formats、finalIds、manifest、archiveSha256、failureReason、createdAt、updatedAt | 本团管理员，选择已进入 OUTPUT 的任务中的定稿 |
+| `GET G/exports` | 可选 status、page（默认1）、size（默认50，最大200） | exports、total | 本团管理员 |
+| `GET G/exports/{id}/file` | 无 | application/zip 文件流或未完成时的 ok/data 状态；完成时附 X-Archive-SHA256 | 下载时重新核验团体权限 |
+| `POST G/exports/{id}/cancel` | 无 | 取消后的导出记录 | 本团管理员，记录为 PENDING 或 FAILED |
+| `POST G/workspaces/annotation/{assignmentId}/imports` | file、expectedRev、phaseContext、requestId（multipart） | draftRev、importReport | 本人有权编辑的指派 |
 
 导出请求样例：
 
 ```json
-{"finalIds":["F1","F2"],"formats":["JSON","CSV","SVG"],"requestId":"export-1"}
+{"finalIds":["F1","F2"],"formats":["JSON","CSV","XLSX","SVG","PNG","JPG"],"requestId":"export-1"}
 ```
 
-清单每项绑定 finalId、revisionId、guideVersion、graph、文件名和校验值。导出记录状态可为 PENDING、GENERATING、COMPLETED、FAILED 或 CANCELLED；前端从清单取得固定图数据，生成 SVG、PNG、JPG，按同一版本组合进后端数据包。后端处理 JSON、CSV，Excel 按阶段4共同格式实现。
+服务端冻结定稿、正文修订、图和布局并归档 ZIP。首次创建返回 201；相同请求返回同一 exportId，失败后使用原请求号及原参数重试，异参复用返回 REQUEST_CONFLICT。记录状态为 PENDING、GENERATING、COMPLETED、FAILED 或 CANCELLED；COMPLETED 表示后端数据包已完成。取消待生成或失败的记录后原请求保持 CANCELLED。下载成功之前再次检查当前团体管理员身份及归档校验值。
 
-JSON 至少含 `schema_version`、`document_id`、`revision_id`、`guideline_version`、`text`、`reason_range`、`propositions`、`relations`、`groups`、`final_id`、来源与确认人。索引采用完整正文的 Unicode 码点区间（左闭右开），保留非命题要素类型、稳定 ID、嵌套参数次序及引用目标。发布实际交换 schema 前，与 annotation、web 共同完成样例往返校验。
+### 导出清单与图示合成
+
+HTTP 中的 manifest 包含 exportId、createdAt、formats、items。每个 item 有 finalId、documentId、revisionId、guideVersion、snapshotSha256、graphInput、graphInputSha256、files、webFiles。graphInput 冻结 finalId、revisionId、guideVersion、snapshot、document、graph、layout，内部编辑区间沿用 UTF-16。files 每项包含 name、format、sha256、bytes；webFiles 每项包含 name、format、graphInputSha256。
+
+ZIP 内保存 `manifest.json`（snake_case），按定稿 ID 命名 JSON、三份 UTF-8 BOM CSV、三工作表 XLSX。如定稿 ID 含特殊字符，则使用其 SHA-256 作为安全文件名。选择图示格式时，ZIP 额外保存 `final-<finalId>-graph-input.json`，文件字节的 SHA-256 与该清单项 graphInputSha256 相同。数据文件与图示输入文件均列入 files。
+
+web 对下载的 ZIP 校验 archiveSha256，再按 manifest 核验文件 SHA-256。按 webFiles 指定的格式、文件名和 graphInputSha256，从对应的图示输入 JSON 或 HTTP graphInput 生成 SVG、PNG、JPG，去掉编辑辅助标记，并在原数据 ZIP 中加入实际图片。组合包中保留原 manifest，额外记录每张图片的文件名、SHA-256、finalId、graphInputSha256 作为图示校验清单；图片字节及布局渲染由前端负责。禁止使用当前未保存画面作为导出数据。
+
+### 交换文件 schema 1.0
+
+JSON 用 UTF-8，字段 snake_case。见 [合成交换样例](../examples/formal/exchange-v1.json)。schema_version 为交换格式版本 1.0，guideline_version 为标注指南版本。文件包含 document_id、revision_id、title、text、reason_range、propositions、relations、groups、final_id、review_rev、source_set_rev、sources、candidate_submission_ids、disputes、finalized_by、finalized_at。document_id 是平台中的文书 ID，与 revision_id 区分。
+
+reason_range 和 propositions 中 start/end 采用全文 Unicode 码点左闭右开区间。propositions 既包括命题也包括非命题要素；seq 可空，level1 保存细分类（如 SM-C），code/sub 保留内部类型。relations 使用 relation_id、kind、args，参数用 op、id 指向稳定要素或关系 ID，列表顺序即参数顺序。groups 由 annotation 从冻结图及快照提供 id、kind、members，成员同样以 op/id 引用。来源和争议保留历史凭据。
+
+CSV 和 XLSX 含 documents、elements、relation-members 三张表，表格区间同样为码点。documents 的正文按 text_chunk_index 从1开始拼接 text_chunk；elements 的长文本按对应定稿和要素 ID、text_chunk_index 拼接 text。关系成员的 argument_index 从0开始，保留嵌套引用。CSV 使用 BOM 及引号转义，XLSX 采用独立工作表。JSON 是完整往返格式。
+
+### 再导入
+
+接受 schema 1.0 的 JSON 文件。匹配当前指派的 document_id、revision_id、正文、说理范围、guideline_version 后校验完整标注、稳定 ID、引用、分组及类型。文件中的历史定稿信息用于溯源，不改变当前指派的提交或定稿身份。
+
+导入写入当前阶段草稿并增加 draftRev。CUT 只导入切分并分配新要素 ID；ELEMENT 将文件切分映射到已确认的切分 ID 后导入标签；RELATION 仅在文件边界与类型符合统一要素版本时导入完整关系，生成新关系 ID 并递归替换参数引用。批准版本的要素 ID 保持稳定。早期阶段的关系不会进入草稿，必须经过分步复核后才能在 RELATION 阶段导入并正常提交。
+
+调用示例（采用当前工作台实际返回的阶段令牌及修订号）：
+
+```bash
+curl -X POST -F "file=@exchange-v1.json" -F "expectedRev=0" \
+  -F "phaseContext=CUT:current-round-id" -F "requestId=import-1" \
+  http://localhost:8080/api/formal/teams/G2/workspaces/annotation/A1/imports
+```
+
+保留正常登录会话及当前团体上下文。成功返回 draftRev、importReport（schemaVersion、revisionId、guideVersion、phase、elementCount、relationCount、importedRelationCount、fileSha256）。重复成功请求仍须具备资源访问资格；阶段变化、旧草稿修订、非法文件及已提交状态均按正式工作台版本和权限规则处理。

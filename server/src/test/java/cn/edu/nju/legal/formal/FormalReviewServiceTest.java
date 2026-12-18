@@ -227,6 +227,10 @@ public final class FormalReviewServiceTest {
         public void insertDispute(Dispute d) { eq(null,disputes.put(d.id(),d)); }
         public void resolveDispute(Dispute before, Dispute after) { eq(before,disputes.put(after.id(),after)); }
         public Optional<FinalRecord> finalRecord(String i) { return Optional.ofNullable(finals.get(i)); }
+        public Optional<String> findItemByFinalId(String team,String id) {
+            if (!db.task.teamId().equals(team)) return Optional.empty();
+            return finals.values().stream().filter(f -> f.id().equals(id)).map(FinalRecord::taskItemId).findFirst();
+        }
         public void insertFinal(FinalRecord f) { eq(null,finals.put(f.taskItemId(),f)); }
         public Optional<FormalReview.StoredReceipt> lockRequest(ReceiptKey key,String f) { return Optional.ofNullable(receipts.get(key)); }
         public void completeRequest(ReceiptKey key,String f,FormalReview.Receipt r) { receipts.put(key,new FormalReview.StoredReceipt(f,r)); }
