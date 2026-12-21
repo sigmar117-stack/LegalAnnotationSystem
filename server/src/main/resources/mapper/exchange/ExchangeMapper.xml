@@ -8,6 +8,11 @@
             <arg column="payload" javaType="java.lang.String"/>
         </constructor>
     </resultMap>
+    <resultMap id="archive" type="cn.edu.nju.legal.exchange.ExchangeMapper$ArchiveRow">
+        <constructor>
+            <arg column="artifact" javaType="_byte[]" jdbcType="LONGVARBINARY"/>
+        </constructor>
+    </resultMap>
     <insert id="reserve">
         INSERT INTO formal_export (id, team_id, actor_id, request_id, fingerprint, created_at, status)
         VALUES (#{id}, #{teamId}, #{actorId}, #{requestId}, #{fingerprint}, #{createdAt}, #{status})
@@ -39,7 +44,7 @@
         UPDATE formal_export SET status = #{status}, payload = #{payload}, artifact = #{archive,jdbcType=LONGVARBINARY}
         WHERE team_id = #{teamId} AND id = #{id} AND status = #{expectedStatus}
     </update>
-    <select id="selectArchive" resultType="_byte[]">
+    <select id="selectArchive" resultMap="archive">
         SELECT artifact FROM formal_export WHERE team_id = #{teamId} AND id = #{id} AND status = 'COMPLETED'
     </select>
 </mapper>

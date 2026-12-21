@@ -44,6 +44,6 @@ public final class MyBatisExchangeStore implements ExchangeStore {
         one(mapper.update(row(after,before.status(),archive)));
     }
     @Override public Optional<byte[]> archive(String team,String id) {
-        return Optional.ofNullable(mapper.selectArchive(new Key(team,id)));
+        return Optional.ofNullable(mapper.selectArchive(new Key(team,id))).map(ArchiveRow::artifact);
     }
 }

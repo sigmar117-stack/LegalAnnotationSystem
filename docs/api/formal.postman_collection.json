@@ -1,0 +1,1716 @@
+{
+  "info": {
+    "name": "正式标注模块 · 29 接口联调",
+    "description": "仅在测试环境运行。先登录对应正式域角色并设置 Cookie；每个请求根据当前业务阶段单独运行。复核前需两名标注员分别操作；交接、改派、退回和取消作为分支场景单独执行。示例快照和来源映射须按实际冻结正文修改。新操作自动生成请求号；重放时将 requestId 设置为原值。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "teamId",
+      "value": "G1",
+      "type": "string"
+    },
+    {
+      "key": "taskId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "itemId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "assignmentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "revisionId",
+      "value": "D1V1",
+      "type": "string"
+    },
+    {
+      "key": "annotator1",
+      "value": "U1",
+      "type": "string"
+    },
+    {
+      "key": "annotator2",
+      "value": "U2",
+      "type": "string"
+    },
+    {
+      "key": "curatorId",
+      "value": "CUR1",
+      "type": "string"
+    },
+    {
+      "key": "replacementUserId",
+      "value": "U3",
+      "type": "string"
+    },
+    {
+      "key": "replacementCuratorId",
+      "value": "CUR2",
+      "type": "string"
+    },
+    {
+      "key": "memberId",
+      "value": "U1",
+      "type": "string"
+    },
+    {
+      "key": "deadline",
+      "value": "2027-12-31T23:59:59+08:00",
+      "type": "string"
+    },
+    {
+      "key": "phase",
+      "value": "CUT",
+      "type": "string"
+    },
+    {
+      "key": "phaseContext",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "draftRev",
+      "value": "0",
+      "type": "string"
+    },
+    {
+      "key": "reviewRev",
+      "value": "0",
+      "type": "string"
+    },
+    {
+      "key": "sourceSetRev",
+      "value": "0",
+      "type": "string"
+    },
+    {
+      "key": "roundNo",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "phaseSourceRev",
+      "value": "0",
+      "type": "string"
+    },
+    {
+      "key": "submissionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "disputeId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "finalId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "exportId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "requestId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "任务与指派",
+      "item": [
+        {
+          "name": "创建任务",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "权限：团体管理员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"合成联调任务\",\n  \"guideVersion\": \"v1.2\",\n  \"deadline\": \"{{deadline}}\",\n  \"defaultCuratorId\": \"{{curatorId}}\",\n  \"curatorIds\": [\n    \"{{curatorId}}\"\n  ],\n  \"items\": [\n    {\n      \"revisionId\": \"{{revisionId}}\",\n      \"annotatorIds\": [\n        \"{{annotator1}}\",\n        \"{{annotator2}}\"\n      ]\n    }\n  ],\n  \"requestId\": \"{{requestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) pm.variables.set(\"requestId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "  if (data?.taskId !== undefined && data?.taskId !== null) pm.collectionVariables.set(\"taskId\", String(data?.taskId));",
+                  "  if (data?.items?.[0]?.taskItemId !== undefined && data?.items?.[0]?.taskItemId !== null) pm.collectionVariables.set(\"itemId\", String(data?.items?.[0]?.taskItemId));",
+                  "  if (data?.items?.[0]?.assignments?.[0]?.assignmentId !== undefined && data?.items?.[0]?.assignments?.[0]?.assignmentId !== null) pm.collectionVariables.set(\"assignmentId\", String(data?.items?.[0]?.assignments?.[0]?.assignmentId));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "启动任务",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "权限：团体管理员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/tasks/{{taskId}}/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "tasks",
+                "{{taskId}}",
+                "start"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"{{requestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) pm.variables.set(\"requestId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "任务列表",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "权限：按授权范围查看。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/tasks?page=1&size=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "stage",
+                  "value": "DRAFT",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": false
+                },
+                {
+                  "key": "size",
+                  "value": "50",
+                  "disabled": false
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "个人待办",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "权限：本人有效指派的标注员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/assignments?page=1&size=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "assignments"
+              ],
+              "query": [
+                {
+                  "key": "progress",
+                  "value": "IN_PROGRESS",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": false
+                },
+                {
+                  "key": "size",
+                  "value": "50",
+                  "disabled": false
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "调整指派",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "权限：团体管理员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/task-items/{{itemId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "task-items",
+                "{{itemId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"add\": [\n    {\n      \"userId\": \"{{replacementUserId}}\",\n      \"deadline\": null,\n      \"replacesAssignmentId\": \"{{assignmentId}}\"\n    }\n  ],\n  \"removeAssignmentIds\": [\n    \"{{assignmentId}}\"\n  ],\n  \"deadlineUpdates\": [],\n  \"requestId\": \"{{requestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) pm.variables.set(\"requestId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "成员交接查询",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "权限：团体管理员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/members/{{memberId}}/formal-handoff",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "members",
+                "{{memberId}}",
+                "formal-handoff"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "交接裁定责任",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "权限：团体管理员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/tasks/{{taskId}}/curators",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "tasks",
+                "{{taskId}}",
+                "curators"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromUserId\": \"{{curatorId}}\",\n  \"toUserId\": \"{{replacementCuratorId}}\",\n  \"reason\": \"合成测试交接\",\n  \"requestId\": \"{{requestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) pm.variables.set(\"requestId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "分步复核与标注",
+      "item": [
+        {
+          "name": "个人工作台",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "权限：本人有效指派的标注员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/workspaces/annotation/{{assignmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "workspaces",
+                "annotation",
+                "{{assignmentId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "  if (data?.draftRev !== undefined && data?.draftRev !== null) pm.collectionVariables.set(\"draftRev\", String(data?.draftRev));",
+                  "  if (data?.phaseContext !== undefined && data?.phaseContext !== null) pm.collectionVariables.set(\"phaseContext\", String(data?.phaseContext));",
+                  "  if (data?.phase !== undefined && data?.phase !== null) pm.collectionVariables.set(\"phase\", String(data?.phase));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "保存个人稿",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "权限：本人有效指派的标注员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/workspaces/annotation/{{assignmentId}}/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "workspaces",
+                "annotation",
+                "{{assignmentId}}",
+                "draft"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedRev\": {{draftRev}},\n  \"phaseContext\": \"{{phaseContext}}\",\n  \"requestId\": \"{{requestId}}\",\n  \"snapshot\": {\n    \"scopeId\": \"{{assignmentId}}\",\n    \"revisionId\": \"{{revisionId}}\",\n    \"guideVersion\": \"v1.2\",\n    \"elements\": [\n      {\n        \"id\": \"e1\",\n        \"seq\": 1,\n        \"start\": 0,\n        \"end\": 5,\n        \"code\": \"SF\",\n        \"sub\": null\n      },\n      {\n        \"id\": \"e2\",\n        \"seq\": 2,\n        \"start\": 5,\n        \"end\": 10,\n        \"code\": \"SM\",\n        \"sub\": null\n      }\n    ],\n    \"relations\": []\n  },\n  \"layout\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) pm.variables.set(\"requestId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "  if (data?.draftRev !== undefined && data?.draftRev !== null) pm.collectionVariables.set(\"draftRev\", String(data?.draftRev));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "提交阶段稿",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "权限：本人有效指派的标注员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/assignments/{{assignmentId}}/phase-submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "assignments",
+                "{{assignmentId}}",
+                "phase-submissions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phase\": \"{{phase}}\",\n  \"draftRev\": {{draftRev}},\n  \"requestId\": \"{{requestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) pm.variables.set(\"requestId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "阶段复核",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "权限：任务授权裁定员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/task-items/{{itemId}}/phase-review?phase={{phase}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "task-items",
+                "{{itemId}}",
+                "phase-review"
+              ],
+              "query": [
+                {
+                  "key": "phase",
+                  "value": "{{phase}}",
+                  "disabled": false
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "  if (data?.round?.roundNo !== undefined && data?.round?.roundNo !== null) pm.collectionVariables.set(\"roundNo\", String(data?.round?.roundNo));",
+                  "  if (data?.round?.phaseSourceRev !== undefined && data?.round?.phaseSourceRev !== null) pm.collectionVariables.set(\"phaseSourceRev\", String(data?.round?.phaseSourceRev));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "阶段复核历史",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "权限：任务授权裁定员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/task-items/{{itemId}}/phase-review/history?phase={{phase}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "task-items",
+                "{{itemId}}",
+                "phase-review",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "phase",
+                  "value": "{{phase}}",
+                  "disabled": false
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "复核结论",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "权限：任务授权裁定员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/task-items/{{itemId}}/phase-review/decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "task-items",
+                "{{itemId}}",
+                "phase-review",
+                "decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phase\": \"{{phase}}\",\n  \"roundNo\": {{roundNo}},\n  \"phaseSourceRev\": {{phaseSourceRev}},\n  \"decision\": \"PASS\",\n  \"reason\": null,\n  \"confirmedSnapshot\": {\n    \"scopeId\": \"{{itemId}}\",\n    \"revisionId\": \"{{revisionId}}\",\n    \"guideVersion\": \"v1.2\",\n    \"elements\": [\n      {\n        \"id\": \"e1\",\n        \"seq\": 1,\n        \"start\": 0,\n        \"end\": 5,\n        \"code\": \"SF\",\n        \"sub\": null\n      },\n      {\n        \"id\": \"e2\",\n        \"seq\": 2,\n        \"start\": 5,\n        \"end\": 10,\n        \"code\": \"SM\",\n        \"sub\": null\n      }\n    ],\n    \"relations\": []\n  },\n  \"requestId\": \"{{requestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) pm.variables.set(\"requestId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "正式提交",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "权限：本人有效指派的标注员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/assignments/{{assignmentId}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "assignments",
+                "{{assignmentId}}",
+                "submissions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draftRev\": {{draftRev}},\n  \"requestId\": \"{{requestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) pm.variables.set(\"requestId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "  if (data?.submissionId !== undefined && data?.submissionId !== null) pm.collectionVariables.set(\"submissionId\", String(data?.submissionId));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "裁定与定稿",
+      "item": [
+        {
+          "name": "候选稿与差异",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "权限：任务授权裁定员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/task-items/{{itemId}}/candidates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "task-items",
+                "{{itemId}}",
+                "candidates"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "  if (data?.sourceSetRev !== undefined && data?.sourceSetRev !== null) pm.collectionVariables.set(\"sourceSetRev\", String(data?.sourceSetRev));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "正式提交历史",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "权限：任务授权裁定员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/task-items/{{itemId}}/submission-history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "task-items",
+                "{{itemId}}",
+                "submission-history"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "裁定工作台",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "权限：任务授权裁定员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/workspaces/review/{{itemId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "workspaces",
+                "review",
+                "{{itemId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "  if (data?.draftRev !== undefined && data?.draftRev !== null) pm.collectionVariables.set(\"reviewRev\", String(data?.draftRev));",
+                  "  if (data?.sourceSetRev !== undefined && data?.sourceSetRev !== null) pm.collectionVariables.set(\"sourceSetRev\", String(data?.sourceSetRev));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "裁定稿历史",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "权限：任务授权裁定员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/workspaces/review/{{itemId}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "workspaces",
+                "review",
+                "{{itemId}}",
+                "history"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "保存裁定稿",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "权限：任务授权裁定员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/workspaces/review/{{itemId}}/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "workspaces",
+                "review",
+                "{{itemId}}",
+                "draft"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedRev\": {{reviewRev}},\n  \"sourceSetRev\": {{sourceSetRev}},\n  \"requestId\": \"{{requestId}}\",\n  \"snapshot\": {\n    \"scopeId\": \"{{itemId}}\",\n    \"revisionId\": \"{{revisionId}}\",\n    \"guideVersion\": \"v1.2\",\n    \"elements\": [\n      {\n        \"id\": \"e1\",\n        \"seq\": 1,\n        \"start\": 0,\n        \"end\": 5,\n        \"code\": \"SF\",\n        \"sub\": null\n      },\n      {\n        \"id\": \"e2\",\n        \"seq\": 2,\n        \"start\": 5,\n        \"end\": 10,\n        \"code\": \"SM\",\n        \"sub\": null\n      }\n    ],\n    \"relations\": []\n  },\n  \"sources\": [\n    {\n      \"targetId\": \"e1\",\n      \"sourceSubmissionId\": \"{{submissionId}}\",\n      \"sourceEntryId\": \"e1\",\n      \"decision\": \"ADOPT\",\n      \"reason\": null\n    },\n    {\n      \"targetId\": \"e2\",\n      \"sourceSubmissionId\": \"{{submissionId}}\",\n      \"sourceEntryId\": \"e2\",\n      \"decision\": \"ADOPT\",\n      \"reason\": null\n    }\n  ],\n  \"layout\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) pm.variables.set(\"requestId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "  if (data?.reviewRev !== undefined && data?.reviewRev !== null) pm.collectionVariables.set(\"reviewRev\", String(data?.reviewRev));",
+                  "  if (data?.sourceSetRev !== undefined && data?.sourceSetRev !== null) pm.collectionVariables.set(\"sourceSetRev\", String(data?.sourceSetRev));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "登记争议",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "权限：任务授权裁定员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/task-items/{{itemId}}/disputes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "task-items",
+                "{{itemId}}",
+                "disputes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceSetRev\": {{sourceSetRev}},\n  \"entryRef\": \"e1\",\n  \"kind\": \"GENERAL\",\n  \"opinions\": [\n    {\n      \"participantRef\": \"{{annotator1}}\",\n      \"text\": \"合成争议\"\n    }\n  ],\n  \"requestId\": \"{{requestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) pm.variables.set(\"requestId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "  if (data?.disputeId !== undefined && data?.disputeId !== null) pm.collectionVariables.set(\"disputeId\", String(data?.disputeId));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "处理争议",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "权限：任务授权裁定员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/task-items/{{itemId}}/disputes/{{disputeId}}/resolution",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "task-items",
+                "{{itemId}}",
+                "disputes",
+                "{{disputeId}}",
+                "resolution"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceSetRev\": {{sourceSetRev}},\n  \"decision\": \"采纳\",\n  \"expertRef\": null,\n  \"reason\": \"协商一致\",\n  \"requestId\": \"{{requestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) pm.variables.set(\"requestId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "定稿",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "权限：篇目最终裁定负责人。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/task-items/{{itemId}}/final",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "task-items",
+                "{{itemId}}",
+                "final"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reviewRev\": {{reviewRev}},\n  \"sourceSetRev\": {{sourceSetRev}},\n  \"requestId\": \"{{requestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) pm.variables.set(\"requestId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "  if (data?.finalId !== undefined && data?.finalId !== null) pm.collectionVariables.set(\"finalId\", String(data?.finalId));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "定稿列表",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "权限：按授权范围查看。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/finals?page=1&size=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "finals"
+              ],
+              "query": [
+                {
+                  "key": "taskId",
+                  "value": "{{taskId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": false
+                },
+                {
+                  "key": "size",
+                  "value": "50",
+                  "disabled": false
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "定稿详情",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "权限：按授权范围查看。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/finals/{{finalId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "finals",
+                "{{finalId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "成果交换",
+      "item": [
+        {
+          "name": "创建归档",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "权限：团体管理员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/exports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "exports"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"finalIds\": [\n    \"{{finalId}}\"\n  ],\n  \"formats\": [\n    \"JSON\",\n    \"CSV\",\n    \"XLSX\",\n    \"SVG\",\n    \"PNG\",\n    \"JPG\"\n  ],\n  \"requestId\": \"{{requestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) pm.variables.set(\"requestId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "  if (data?.exportId !== undefined && data?.exportId !== null) pm.collectionVariables.set(\"exportId\", String(data?.exportId));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "导出历史",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "权限：团体管理员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/exports?page=1&size=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "exports"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "COMPLETED",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": false
+                },
+                {
+                  "key": "size",
+                  "value": "50",
+                  "disabled": false
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "下载归档",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "权限：团体管理员。按工作台实时状态、角色和版本填写。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/exports/{{exportId}}/file",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "exports",
+                "{{exportId}}",
+                "file"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if ((pm.response.headers.get(\"Content-Type\") || \"\").includes(\"application/zip\")) {",
+                  "  pm.test(\"归档校验头\", () => pm.expect(pm.response.headers.get(\"X-Archive-SHA256\")).to.match(/^[a-f0-9]{64}$/i));",
+                  "} else {",
+                  "  pm.test(\"状态回执\", () => pm.expect(pm.response.json().ok).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "取消待生成或失败归档",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "description": "权限：团体管理员。仅 PENDING 或 FAILED；使用独立导出记录。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/exports/{{exportId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "exports",
+                "{{exportId}}",
+                "cancel"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "再导入 JSON 草稿",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "description": "权限：本人有效指派的标注员。选择本地合成交换 JSON；当前指派必须可编辑。 ",
+            "url": {
+              "raw": "{{baseUrl}}/api/formal/teams/{{teamId}}/workspaces/annotation/{{assignmentId}}/imports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "formal",
+                "teams",
+                "{{teamId}}",
+                "workspaces",
+                "annotation",
+                "{{assignmentId}}",
+                "imports"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                },
+                {
+                  "key": "expectedRev",
+                  "value": "{{draftRev}}",
+                  "type": "text"
+                },
+                {
+                  "key": "phaseContext",
+                  "value": "{{phaseContext}}",
+                  "type": "text"
+                },
+                {
+                  "key": "requestId",
+                  "value": "{{requestId}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) pm.variables.set(\"requestId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 成功状态\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const envelope = pm.response.json();",
+                  "  pm.test(\"业务成功\", () => { pm.expect(envelope.ok).to.eql(true); pm.expect(envelope).to.have.property(\"data\"); });",
+                  "  const data = envelope.data;",
+                  "  if (data?.draftRev !== undefined && data?.draftRev !== null) pm.collectionVariables.set(\"draftRev\", String(data?.draftRev));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

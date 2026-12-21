@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import static cn.edu.nju.legal.exchange.ExchangeData.*;
@@ -95,7 +96,11 @@ final class ExchangeTables {
                 relationships.append("<Relationship Id=\"rId").append(sheet)
                         .append("\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet")
                         .append(sheet).append(".xml\"/>");
+                // Avoid inflation-ratio rejection for highly repetitive legal text in spreadsheet readers.
+                // The outer export ZIP still compresses these worksheet bytes.
+                zip.setLevel(Deflater.NO_COMPRESSION);
                 put(zip, "xl/worksheets/sheet" + sheet + ".xml", worksheet(tables.get(i)));
+                zip.setLevel(Deflater.DEFAULT_COMPRESSION);
             }
             put(zip,"[Content_Types].xml",content.append("</Types>").toString());
             put(zip,"xl/workbook.xml",workbook.append("</sheets></workbook>").toString());

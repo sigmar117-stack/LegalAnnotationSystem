@@ -9,6 +9,7 @@ public interface ExchangeMapper {
     record RequestKey(String teamId,String actorId,String requestId) { }
     record PageKey(String teamId,Status status,long offset,int size) { }
     record RequestRow(String id,String fingerprint,String payload) { }
+    record ArchiveRow(byte[] artifact) { }
     record Row(String id,String teamId,String actorId,String requestId,String fingerprint,Instant createdAt,
                Status status,Status expectedStatus,String payload,byte[] archive) { }
     int reserve(Row row);
@@ -18,5 +19,5 @@ public interface ExchangeMapper {
     List<String> selectPage(PageKey key);
     int countByTeam(PageKey key);
     int update(Row row);
-    byte[] selectArchive(Key key);
+    ArchiveRow selectArchive(Key key);
 }
