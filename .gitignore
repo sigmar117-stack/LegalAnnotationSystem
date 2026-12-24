@@ -1,0 +1,25 @@
+# 构建产物
+target/
+**/target/
+dist/
+web/dist/
+node_modules/
+
+# 本地配置与密钥
+.env
+.env.*
+application-local.yml
+application-local.yaml
+*.local
+
+# 上传目录与日志
+server/uploads/
+server/logs/
+*.log
+
+# IDE 与系统文件
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
