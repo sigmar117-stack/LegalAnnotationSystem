@@ -49,6 +49,7 @@ async function manage() {
 
 <template>
   <WorkbenchPage v-if="editing" :key="page + editing" :work="work" :id="editing" :scope="scope"
+    :document-title="page === 'assignments' ? resources?.titleOf(editing) : undefined"
     @expired="emit('expired')" @submitted="resources?.reload()" />
   <div v-show="!editing">
     <div class="org-bar">

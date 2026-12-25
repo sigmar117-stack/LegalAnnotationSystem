@@ -3,6 +3,7 @@ import { newId } from '../id.js'
 import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { RefreshCw, Search } from '@lucide/vue'
 import { request } from '../api/request.js'
+import { assignmentRow, formalList, taskRow } from '../api/formal.js'
 import { workKinds } from '../api/workspace.js'
 import DocumentForm from './DocumentForm.vue'
 import PublishForm from './PublishForm.vue'
@@ -62,9 +63,9 @@ function display(item) {
     case 'members': return { title: item.name, detail: item.email, status: item.roles.join('、') }
     case 'exports': return { title: item.exportId, detail: item.format, status: item.status }
     case 'guide': return { title: item.code, detail: item.name }
-    case 'tasks': return { title: item.name, detail: item.deadline, status: item.stage }
+    case 'tasks': return taskRow(item)
     case 'exercises': case 'statistics': return { title: item.name, detail: item.deadline, status: item.closedAt ? '已结束' : '进行中' }
-    case 'assignments': return { title: item.title, detail: [item.taskName, item.dueAt].filter(Boolean).join(' · '), status: item.status }
+    case 'assignments': return assignmentRow(item)
     case 'practice': case 'grades': return { title: item.title, detail: [item.exerciseName, item.deadline].filter(Boolean).join(' · '), status: item.status }
     default: return { title: item.title, detail: item.kind, status: item.status }
   }
@@ -74,7 +75,8 @@ async function reload() {
   error.value = ''
   loading.value = true
   try {
-    const data = await request(scope + '/' + sources[page])
+    const data = ['tasks', 'assignments'].includes(page)
+      ? await formalList(scope, page) : await request(scope + '/' + sources[page])
     const items = page === 'guide' ? [...data.elements, ...data.relations] : data
     rows.value = items.map(item => ({ item, ...display(item) }))
   } catch (e) {
@@ -85,7 +87,10 @@ async function reload() {
   }
 }
 const work = workKinds[page]
-defineExpose({ reload })
+function titleOf(id) {
+  return rows.value.find(row => row.item.assignmentId === id)?.title
+}
+defineExpose({ reload, titleOf })
 onMounted(reload)
 </script>
 
@@ -117,7 +122,7 @@ onMounted(reload)
           <button v-else-if="['documents','grades','statistics'].includes(page)" class="link" @click="open(row.item)"><strong>{{ row.title }}</strong></button>
           <strong v-else>{{ row.title }}</strong><p class="muted">{{ row.detail }}</p></div>
         <small class="muted">{{ row.status }}</small>
-        <button v-if="page === 'tasks' && row.item.canStart" class="btn" :disabled="busy" @click="changeState(row.item)">启动任务</button>
+        <button v-if="page === 'tasks' && row.item.stage === 'DRAFT' && roles.some(r => ['最高管理', '管理员'].includes(r))" class="btn" :disabled="busy" @click="changeState(row.item)">启动任务</button>
         <button v-if="page === 'exercises' && !row.item.closedAt" class="btn" :disabled="busy" @click="changeState(row.item)">提前结束</button>
         <a v-if="page === 'exports'" class="link" :href="'/api/' + scope + '/exports/' + encodeURIComponent(row.item.exportId) + '/file'">下载</a>
       </div>

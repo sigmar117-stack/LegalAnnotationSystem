@@ -8,7 +8,7 @@ export const types = {
 
 export const isProposition = e => ['SF', 'GF', 'SM', 'GM'].includes(e.code)
 export const label = e => e.sub || e.code
-export const codeOf = type => type === 'Non-O' ? type : type.split('-')[0]
+export const codeOf = type => type === 'Non-O' ? type : type?.split('-')[0] ?? null
 
 export function renumber(elements) {
   elements.sort((a, b) => a.start - b.start)

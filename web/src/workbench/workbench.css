@@ -3,6 +3,11 @@
 .wb-top h1 { margin-right: auto; }
 .workbench [role=alert] { padding: 10px; background: #ffebe9; margin-bottom: 8px; }
 .panes { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr) minmax(310px, 1fr); gap: 16px; align-items: start; }
+.phase { font-weight: 600; }
+.phase-note { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid #bf8700; background: #fff8c5; }
+@media (min-width: 1021px) {
+  .panes.staged { grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); max-width: 1280px; margin: auto; }
+}
 .panes > section { min-width: 0; display: flex; flex-direction: column; max-height: calc(100vh - 212px); overflow: auto; }
 .panes .box-head { border-bottom: 1px solid var(--line); }
 .source { font: 17px/1.9 FangSong, STFangsong, 'Noto Serif SC', serif; padding: 18px; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; }

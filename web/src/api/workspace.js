@@ -1,4 +1,5 @@
 import { newId } from '../id.js'
+import { annotationDoc } from './formal.js'
 import { request } from './request.js'
 
 export const workKinds = {
@@ -17,6 +18,7 @@ export function workspace(scope, kind, workId) {
     answer: 'revisions/' + id + '/answers',
     exercise: 'exercise-items/' + id + '/submissions',
   }[kind]
+  const personal = kind === 'annotation'
   const review = kind === 'review'
   let lastRequest
   async function write(url, method, payload) {
@@ -27,10 +29,14 @@ export function workspace(scope, kind, workId) {
     return result
   }
   return {
-    read: () => request(path),
+    async read() {
+      const data = await request(path)
+      return personal ? annotationDoc(data) : data
+    },
     async save(doc) {
       const { draftRev, snapshot, layout, sourceSetRev, sources } = doc
       const payload = { expectedRev: draftRev, snapshot, layout }
+      if (personal) payload.phaseContext = doc.phaseContext
       if (review) Object.assign(payload, { sourceSetRev, sources })
       const result = await write(path + '/draft', 'PUT', payload)
       const rev = review ? result.reviewRev : result.draftRev
@@ -38,6 +44,11 @@ export function workspace(scope, kind, workId) {
       return rev
     },
     submit(doc) {
+      if (personal && ['CUT', 'ELEMENT'].includes(doc.phase)) {
+        return write(scope + '/assignments/' + id + '/phase-submissions', 'POST', {
+          phase: doc.phase, draftRev: doc.draftRev,
+        })
+      }
       const payload = review
         ? { reviewRev: doc.draftRev, sourceSetRev: doc.sourceSetRev }
         : { draftRev: doc.draftRev }

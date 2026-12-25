@@ -8,6 +8,11 @@ import ArgumentGraph from './ArgumentGraph.vue'
 const { doc, editable } = defineProps({ doc: Object, editable: Boolean })
 const emit = defineEmits(['change'])
 const snapshot = doc.snapshot
+const cutting = doc.phase === 'CUT'
+const typing = doc.phase === 'ELEMENT'
+const canCut = computed(() => editable && (!doc.phase || cutting))
+const canType = computed(() => editable && (!doc.phase || typing))
+const canLink = computed(() => editable && (!doc.phase || doc.phase === 'RELATION'))
 const selected = ref('')
 const range = ref(null)
 const type = ref('SF')
@@ -34,7 +39,7 @@ function choose(id) {
   range.value = null
   message.value = replacement.value = ''
   removing.value = merging.value = cuts.value = false
-  if (marked.value) type.value = label(marked.value)
+  if (marked.value) type.value = label(marked.value) || 'SF'
   window.getSelection().removeAllRanges()
 }
 function selectRange(r) {
@@ -88,7 +93,7 @@ function keys(e) {
   if (document.querySelector('dialog[open]')) return
   if (e.key === 'Escape') choose('')
   if (e.ctrlKey || e.altKey || e.metaKey || e.target.matches('select, textarea, input')) return
-  if (range.value && editable && /^[1-6]$/.test(e.key)) apply(shortcuts[e.key - 1])
+  if ((range.value || (typing && marked.value)) && canType.value && /^[1-6]$/.test(e.key)) apply(shortcuts[e.key - 1])
   if (['j', 'k'].includes(e.key.toLowerCase())) {
     const i = snapshot.elements.indexOf(marked.value) + (e.key.toLowerCase() === 'j' ? 1 : -1)
     if (snapshot.elements[i]) choose(snapshot.elements[i].id)
@@ -100,40 +105,41 @@ onUnmounted(() => window.removeEventListener('keydown', keys))
 </script>
 
 <template>
-  <div class="panes">
+  <div class="panes" :class="{ staged: cutting || typing }">
     <section class="box">
-      <SourceText :doc="doc" :editable="editable" :selected="selected" @select="choose" @range="selectRange" />
+      <SourceText :doc="doc" :editable="canCut" :selected="selected" @select="choose" @range="selectRange" />
     </section>
     <section class="box">
-      <div class="box-head row"><strong>要素 · {{ snapshot.elements.length }}</strong>
-        <button v-if="editable" class="link" @click="choose(''); cuts = true">切分建议</button>
+      <div class="box-head row"><strong>{{ cutting ? '片段' : '要素' }} · {{ snapshot.elements.length }}</strong>
+        <button v-if="canCut" class="link" @click="choose(''); cuts = true">切分建议</button>
       </div>
-      <div v-if="cuts && editable" class="cut-list">
+      <div v-if="cuts && canCut" class="cut-list">
         <div class="row"><strong>按句选择未标注片段</strong><button class="link" @click="choose('')">关闭</button></div>
         <button v-for="r in suggestions" :key="r.start" @click="selectRange(r)">{{ doc.text.slice(r.start, r.end) }}</button>
         <p v-if="!suggestions.length">没有整句未标注的内容。</p>
       </div>
-      <div v-if="editable && (range || marked) && !removing" class="tag-editor">
-        <div class="row"><strong>{{ marked ? '修改要素' : '添加要素' }}</strong><button class="link" @click="choose('')">取消</button></div>
+      <div v-if="(canCut || canType) && (range || marked) && !removing" class="tag-editor">
+        <div class="row"><strong>{{ cutting ? (marked ? '修改片段' : '添加片段') : marked ? '修改要素' : '添加要素' }}</strong><button class="link" @click="choose('')">取消</button></div>
         <p>{{ doc.text.slice((range || marked).start, (range || marked).end) }}</p>
         <div v-if="range" class="bounds">
           <label>起点 <input v-model.number="range.start" type="number" min="0"></label>
           <label>终点 <input v-model.number="range.end" type="number" min="1"></label>
         </div>
-        <div class="row">
+        <button v-if="cutting && range" class="btn primary" @click="apply(null)">{{ marked ? '更新范围' : '添加片段' }}</button>
+        <div v-if="canType" class="row">
           <select v-model="type" aria-label="要素类型">
             <option v-for="(name, code, i) in types" :key="code" :value="code">{{ i < 6 ? (i + 1) + ' ' : '' }}{{ code }} · {{ name }}</option>
           </select>
           <button class="btn primary" @click="apply(type)">{{ marked ? '更新' : '添加' }}</button>
         </div>
-        <div v-if="marked" class="row">
+        <div v-if="canCut && marked" class="row">
           <button class="link" @click="range = { start: marked.start, end: marked.end }">调整范围</button>
           <button v-if="next" class="link" @click="merging = removing = true">合并下一项</button>
           <button class="danger" @click="removing = true">删除</button>
         </div>
       </div>
       <div v-if="removing && editable" class="tag-editor">
-        <strong>{{ merging ? '合并后沿用前一项的类型，端点移至前一项。' : '确认删除所选内容？' }}</strong>
+        <strong>{{ merging ? (cutting ? '确认合并相邻片段' : '合并后沿用前一项的类型，端点移至前一项。') : '确认删除所选内容？' }}</strong>
         <p v-if="merging">合并范围将包含两项之间的全部文字。</p>
         <template v-if="affectedIds.length">
           <p>以下关系将受影响</p>
@@ -148,18 +154,19 @@ onUnmounted(() => window.removeEventListener('keydown', keys))
       <p v-if="message" role="alert" class="wb-hint">{{ message }}</p>
       <div ref="list" class="element-list">
         <button v-for="e in snapshot.elements" :key="e.id" :class="{ active: e.id === selected }" @click="choose(e.id)">
-          <strong>{{ e.seq ? 'P' + e.seq : '—' }}</strong>　<code>{{ label(e) }}</code>　{{ types[label(e)] }}
+          <template v-if="cutting"><strong>片段</strong>　<code>[{{ e.start }}, {{ e.end }})</code></template>
+          <template v-else><strong>{{ e.seq ? 'P' + e.seq : '—' }}</strong>　<code>{{ label(e) }}</code>　{{ types[label(e)] || '待标注' }}</template>
           <p>{{ doc.text.slice(e.start, e.end) }}</p>
         </button>
-        <p v-if="!snapshot.elements.length" class="wb-hint">{{ editable ? '划选原文或使用切分建议添加要素。' : '暂无要素。' }}</p>
+        <p v-if="!snapshot.elements.length" class="wb-hint">{{ canCut ? '划选原文或使用切分建议添加片段。' : '暂无要素。' }}</p>
       </div>
     </section>
-    <section class="box">
+    <section v-if="!cutting && !typing" class="box">
       <div class="box-head"><strong>论证图</strong></div>
-      <ArgumentGraph :elements="snapshot.elements" :relations="relations" :selected="selected" :kind="kind" :editable="editable"
+      <ArgumentGraph :elements="snapshot.elements" :relations="relations" :selected="selected" :kind="kind" :editable="canLink"
         @select="choose" @connect="items => add(kind + '(' + items.join(',') + ')')" />
       <div class="relation-tools">
-        <form v-if="editable" @submit.prevent="add(expression)">
+        <form v-if="canLink" @submit.prevent="add(expression)">
           <div class="row">
             <select v-model="kind" aria-label="拖线关系">
               <option v-for="(name,k) in kinds" :key="k" :value="k">{{ k }} {{ name }}</option>
@@ -171,7 +178,7 @@ onUnmounted(() => window.removeEventListener('keydown', keys))
         </form>
         <div v-for="r in relations" :key="r.id" class="row relation" :class="{ active: selected === r.id }">
           <button @click="choose(r.id)"><code>{{ print(r.tree) }}</code></button>
-          <button v-if="editable && selected === r.id" class="danger" @click="removing = true">删除</button>
+          <button v-if="canLink && selected === r.id" class="danger" @click="removing = true">删除</button>
         </div>
       </div>
     </section>

@@ -15,6 +15,7 @@ export async function request(path, method = 'GET', body) {
     error.status = response.status
     error.code = result.code
     error.currentRev = result.currentRev
+    error.issues = result.issues
     throw error
   }
   return result.data

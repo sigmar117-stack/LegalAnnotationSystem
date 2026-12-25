@@ -44,6 +44,6 @@ watch(() => selected, () => {
     <button class="link" @click="full = !full">{{ full ? '只看理由' : '查看全文' }}</button>
   </div>
   <article ref="article" class="source" @pointerup="select" @keyup.shift="select"><template v-for="(p, i) in parts" :key="i"><mark
-    v-if="p.item" :class="{ active: p.item.id === selected, fact: p.item.code.endsWith('F'), extra: !p.item.seq }"
-    :title="(p.item.seq ? 'P' + p.item.seq + ' · ' : '') + label(p.item)" @click="choose(p.item)">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></article>
+    v-if="p.item" :class="{ active: p.item.id === selected, fact: p.item.code?.endsWith('F'), extra: !p.item.seq }"
+    :title="(p.item.seq ? 'P' + p.item.seq + ' · ' : '') + (label(p.item) || '待标注')" @click="choose(p.item)">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></article>
 </template>

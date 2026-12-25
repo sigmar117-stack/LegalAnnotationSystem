@@ -2,11 +2,12 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ArrowLeft, Save } from '@lucide/vue'
+import { phases, receiptText } from '../api/formal.js'
 import { workspace } from '../api/workspace.js'
 import Editor from './Editor.vue'
 import './workbench.css'
 
-const { scope, work, id } = defineProps({ scope: String, work: Object, id: String })
+const { scope, work, id, documentTitle } = defineProps({ scope: String, work: Object, id: String, documentTitle: String })
 const emit = defineEmits(['expired', 'submitted'])
 const api = workspace(scope, work.kind, id)
 const doc = ref(null)
@@ -21,17 +22,24 @@ const receipt = ref('')
 const version = ref(0)
 let serial = 0
 let timer
-const writable = computed(() => !receipt.value && doc.value.allowedActions.includes('saveDraft'))
-const canSubmit = computed(() => !receipt.value && doc.value.allowedActions.includes('submit'))
+const personal = work.kind === 'annotation'
+const phaseReview = computed(() => personal && doc.value.phase !== 'RELATION')
+const action = computed(() => phaseReview.value ? '送审' + phases[doc.value.phase] + '稿' : work.action)
+const writable = computed(() => !receipt.value && doc.value.allowedActions.includes(personal ? 'SAVE' : 'saveDraft'))
+const canSubmit = computed(() => writable.value && doc.value.allowedActions.includes(
+  personal ? (phaseReview.value ? 'SUBMIT_PHASE' : 'SUBMIT') : 'submit'))
+let savedInPhase = false
 function load(data) {
   doc.value = data
+  savedInPhase = false
+  receipt.value = personal && data.submission ? receiptText(data.submission) : ''
   version.value++
   dirty.value = conflict.value = false
   error.value = ''
 }
 function failed(e) {
   if (e.status === 401 && !dirty.value) return emit('expired')
-  if (e.status === 409) conflict.value = true
+  if (e.status === 409 && ['DRAFT_CHANGED', 'SOURCE_CHANGED', 'VERSION_CONFLICT'].includes(e.code)) conflict.value = true
   error.value = e.status === 401 ? '登录已失效。请在新标签页登录后重试保存。'
     : e instanceof TypeError ? '请求失败，请检查服务后重试。' : e.message
 }
@@ -52,28 +60,30 @@ function changed() {
   clearTimeout(timer)
   timer = setTimeout(save, 800)
 }
-async function save() {
-  if (busy.value || conflict.value || !dirty.value || !writable.value) return
+async function save(force = false) {
+  if (busy.value || conflict.value || (!dirty.value && !force) || !writable.value) return false
   clearTimeout(timer)
   busy.value = true
   error.value = ''
   const sent = serial
   try {
     doc.value.draftRev = await api.save(doc.value)
+    savedInPhase = true
     dirty.value = serial !== sent
     if (dirty.value) timer = setTimeout(save, 300)
+    return !dirty.value
   } catch (e) { failed(e) }
   finally { busy.value = false }
 }
 async function submit() {
   if (busy.value || conflict.value || !canSubmit.value || sending.value) return
-  if (!window.confirm('确认' + work.action + '？将提交当前版本。')) return
+  if (!window.confirm(phaseReview.value ? '确认' + action.value + '？送审后等待复核。' : '确认' + action.value + '？将提交当前版本。')) return
   sending.value = true
   try {
-    await save()
-    if (dirty.value || conflict.value) return
+    // 退回或切换阶段后，旧修订号仍在，须先按新 phaseContext 保存一次。
+    if ((dirty.value || (personal && !savedInPhase)) && !await save(true)) return
     const result = await api.submit(doc.value)
-    receipt.value = result.attemptNo ? '已提交第 ' + result.attemptNo + ' 版' : work.action + '成功'
+    receipt.value = personal ? receiptText(result) : result.attemptNo ? '已提交第 ' + result.attemptNo + ' 版' : work.action + '成功'
     error.value = ''
     emit('submitted')
   } catch (e) { failed(e) }
@@ -103,12 +113,15 @@ onUnmounted(() => {
     <div class="row wb-top">
       <RouterLink class="link" :to="{ query: { org: $route.query.org, page: $route.query.page } }"><ArrowLeft />返回列表</RouterLink>
       <template v-if="doc">
-        <h1>{{ doc.title }}</h1>
+        <h1>{{ documentTitle || doc.title }}</h1>
+        <span v-if="personal" class="phase">{{ phases[doc.phase] }}阶段</span>
         <small class="muted">{{ receipt || (conflict ? '版本冲突' : busy ? '保存中…' : dirty ? '未保存' : writable ? '已保存' : '只读') }} · r{{ doc.draftRev }}</small>
-        <button v-if="writable" class="btn" :disabled="!dirty || busy || conflict || sending" @click="save"><Save />保存草稿</button>
-        <button v-if="canSubmit" class="btn primary" :disabled="busy || conflict || sending" @click="submit">{{ work.action }}</button>
+        <button v-if="writable" class="btn" :disabled="!dirty || busy || conflict || sending" @click="save()"><Save />保存草稿</button>
+        <button v-if="canSubmit" class="btn primary" :disabled="busy || conflict || sending" @click="submit">{{ action }}</button>
+        <button v-if="personal && !writable" class="btn" :disabled="busy" @click="read(false)">刷新进度</button>
       </template>
     </div>
+    <p v-if="doc?.returnReason && !receipt" class="phase-note">退回原因 · {{ doc.returnReason }}</p>
     <p v-if="error" role="alert">{{ error }}
       <button v-if="conflict" class="link" :disabled="busy" @click="read(true)">查看新稿</button>
       <button v-else-if="!doc" class="link" @click="read(false)">重试</button>
