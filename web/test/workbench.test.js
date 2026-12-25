@@ -105,3 +105,34 @@ test('按校验路径定位内层关系，更新匹配端点后外层引用不�
   assert.equal(s.relations[2].args[0].id, match)
   assert.equal(print(expand(s)[2].tree), 'S(M(J(P1, P2), P4), P5)')
 })
+
+test('指南表 10 的 R5 和 R6 共用组合节点，R7 从 P3 发出，关系顺序不影响连线', () => {
+  const snapshot = { elements: Array.from({ length: 9 }, (_, i) => ({
+    seq: i + 1, id: 'e' + (i + 1), code: i === 2 ? 'GM' : [5, 8].includes(i) ? 'SM' : 'SF',
+  })), relations: [] }
+  addRelation(snapshot, 'S(M(J(P8,P6),P3),P9)')
+  const ids = snapshot.relations.map(r => r.relationId)
+  snapshot.relations.reverse()
+  const graph = layout([], expand(snapshot))
+  const plus = graph.nodes.filter(n => n.rel === 'plus')
+  assert.equal(plus.length, 1)
+  assert.deepEqual(plus[0].terms.map(t => t.id), ids.slice(0, 2))
+  assert.deepEqual(graph.edges.filter(e => e.b === plus[0]).map(e => e.a.seq), ['P8', 'P6'])
+  assert.ok(graph.edges.some(e => e.a === plus[0] && e.b.seq === 'P3'))
+  assert.ok(graph.edges.some(e => e.a.seq === 'P3' && e.b.rel === 'solid'))
+  assert.ok(graph.edges.some(e => e.a.rel === 'solid' && e.b.seq === 'P9'))
+  assert.equal(graph.edges.length, 5)
+})
+
+test('组合匹配关系时接入两个独立的匹配节点，同一命题也能匹配不同一般判断', () => {
+  const doc = makeDoc()
+  const s = doc.snapshot
+  for (const { start, end } of suggest(doc.text, 3, doc.reasonEnd)) setElement(doc, start, end, 'SF')
+  const joint = addRelation(s, 'J(M(P1,P2),M(P3,P4))')
+  addRelation(s, 'M(P1,P5)')
+  const graph = layout([], expand(s))
+  assert.equal(graph.nodes.filter(n => n.rel === 'plus').length, 4)
+  const inputs = graph.edges.filter(e => e.b.terms?.[0].id === joint)
+  assert.equal(inputs.length, 2)
+  assert.ok(inputs.every(e => e.a.rel === 'plus'))
+})

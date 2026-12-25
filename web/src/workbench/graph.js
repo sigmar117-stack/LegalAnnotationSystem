@@ -38,96 +38,47 @@ function build(elements, relations) {
   function propNode(seq) {
     return addNode({ id: 'p:' + seq, kind: 'prop', seq: seq });
   }
-  /* term 字段：把关系节点还原为其形式化术语，供「拖动图元建立关系」使用 */
-  function plusNode(childIds, isMatch, term) {
-    let key = 'plus|' + childIds.filter(Boolean).slice().sort().join(',');
-    let found = nodes[key];
-    if (found) {
-      if (isMatch) found.merged = true;
-      if (term && !found.term) found.term = term;
-      return found;
-    }
-    let n = addNode({ id: key, kind: 'rel', rel: 'plus', merged: !!isMatch, term: term || null });
-    childIds.filter(Boolean).forEach(function (cid) {
-      if (cid !== n.id) edges.push({ from: cid, to: n.id, kind: 'in' });
-    });
-    return n;
-  }
-  function binaryNode(relType, sourceId, targetId, term) {
-    let key = relType + '|' + sourceId + '->' + targetId;
-    let n = addNode({ id: key, kind: 'rel', rel: relType === 'S' ? 'solid' : 'hollow', term: term || null });
-    edges.push({ from: sourceId, to: n.id, kind: 'in' });
-    edges.push({ from: n.id, to: targetId, kind: 'out' });
-    return n;
-  }
-  function mergeNode(seqs) {
-    let key = 'I|' + seqs.slice().sort().join('/');
-    return addNode({ id: key, kind: 'merge', seqs: seqs.slice() });
-  }
+  // expand 为每条关系保留同一棵子树。图元按关系区分，只有 M(J(...), P) 共用组合节点。
+  const ids = new Map(relations.map(r => [r.tree, r.id]))
+  const ports = new Map()
+  function outPort(x) {
+    if (x.p) return propNode(x.p).id
+    if (ports.has(x)) return ports.get(x)
 
-    function outPort(x) {
-    if (!x) return null;
-    if (x.p) return propNode(x.p).id;
-    switch (x.t) {
-      case 'S': case 'A': {
-        let src = headPort(x.c[0]);
-        let tgt = outPort(x.c[1]);
-        if (!src || !tgt) return null;
-        return binaryNode(x.t, src, tgt, x).id;
+    const relationId = ids.get(x)
+    const id = x.t + ':' + (relationId ?? order.length)
+    const [source, target] = x.c
+    let node
+    if (x.t === 'I') {
+      node = addNode({ id, kind: 'merge', seqs: x.c.map(k => k.p) })
+    } else if (x.t === 'J') {
+      node = addNode({ id, kind: 'rel', rel: 'plus' })
+      // §5.3.2 组合多条匹配关系时，连到各自的匹配节点。
+      for (const child of x.c) {
+        edges.push({ from: child.t === 'M' ? outPort(child) : headPort(child), to: id, kind: 'in' })
       }
-      case 'M': {
-        let matched = outPort(x.c[x.c.length - 1]);
-        let plus = buildMatch(x);
-        if (matched) edges.push({ from: plus.id, to: matched, kind: 'out' });
-        return plus.id;
-      }
-      case 'J':
-        return plusNode(x.c.map(headPort), false, x).id;
-      case 'I':
-        return mergeNode(x.c.map(function (k) { return k.p || ''; })).id;
-    }
-    return null;
-  }
-  function headPort(x) {
-    if (!x) return null;
-    if (x.p) return propNode(x.p).id;
-    switch (x.t) {
-      case 'S': case 'A':
-        return outPort(x.c[1]);          // 链条自「被支持者 / 被反对者」继续
-      case 'M':
-        return outPort(x.c[x.c.length - 1]);   // §6.3.4：自被匹配的一般判断节点发出
-      case 'J':
-        return plusNode(x.c.map(headPort), false, x).id;
-      case 'I':
-        return mergeNode(x.c.map(function (k) { return k.p || ''; })).id;
-    }
-    return null;
-  }
-
-  /* M 的组合部分：§6.3.1 允许第一个实参为 J 并与匹配共用 ⊕ 节点 */
-  function buildMatch(m) {
-    let kids;
-    if (m.c.length === 2 && m.c[0] && m.c[0].t === 'J') {
-      kids = m.c[0].c.map(headPort);
-      m.c[0].c.forEach(function (k) { outPort(k); headPort(k); });
+    } else if (x.t === 'M' && source.t === 'J') {
+      node = nodes[outPort(source)]
+      edges.push({ from: node.id, to: outPort(target), kind: 'out' })
     } else {
-      kids = m.c.slice(0, -1).map(headPort);
-      m.c.slice(0, -1).forEach(function (k) { outPort(k); headPort(k); });
+      const rel = { S: 'solid', A: 'hollow', M: 'plus' }[x.t]
+      node = addNode({ id, kind: 'rel', rel })
+      edges.push({ from: headPort(source), to: id, kind: 'in' })
+      edges.push({ from: id, to: outPort(target), kind: 'out' })
     }
-    return plusNode(kids, true, m);
+    ports.set(x, node.id)
+    node.terms ??= []
+    node.terms.push({ id: relationId, tree: x })
+    return node.id
   }
 
-  /* 先把所有已标注要素登记为命题节点：未参与任何关系的命题同样要出现在图中 */
-  (elements || []).forEach(function (e) { if (e && e.seq) propNode(e.seq); });
+  function headPort(x) {
+    const id = outPort(x)
+    return ['S', 'A', 'M'].includes(x.t) ? outPort(x.c[1]) : id
+  }
 
-  /* 展开全部关系，确保每个关系都被构造 */
-  relations.forEach(function (r) {
-    if (!r.tree) return;
-    let t = r.tree;
-    if (t.p) { propNode(t.p); return; }
-    outPort(t);
-    headPort(t);
-  });
+  for (const element of elements) if (element.seq) propNode(element.seq)
+  for (const relation of relations) outPort(relation.tree)
 
   /* 去重 + 去自环 */
   let seen = {};
@@ -252,7 +203,7 @@ function doLayout(g, opts) {
         let p = pos[id]; if (!p) return;
         let n = g.nodes[id];
         out.push({
-          id: id, kind: n.kind, rel: n.rel, seq: n.seq, seqs: n.seqs, merged: n.merged,
+          id: id, kind: n.kind, rel: n.rel, seq: n.seq, seqs: n.seqs, terms: n.terms,
           x: p.x, y: y,
           w: n.kind === 'rel' ? o.relR * 2 : p.w,
           h: n.kind === 'rel' ? o.relR * 2 : o.propH

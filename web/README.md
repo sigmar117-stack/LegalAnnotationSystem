@@ -32,7 +32,7 @@ npm --prefix web run dev
 
 ## 联调约定
 
-开发服务器将 `/api` 转发到 `http://localhost:8080`。后端还未合入，以下为前端拟用的会话接口。服务未启动时，登录页提示服务不可用。页面不使用原型的演示账号和本地数据。
+开发服务器将 `/api` 转发到 `http://localhost:8080`。会话接口沿用团队的公共约定。服务未启动时，登录页提示服务不可用。页面不使用原型的演示账号和本地数据。
 
 路径前缀为 `/api/formal` 或 `/api/teaching`，浏览器使用同源会话 Cookie。
 
@@ -55,13 +55,23 @@ npm --prefix web run dev
 }
 ```
 
-### 待后端核对
+### 个人标注与送审
+
+按正式模块 feat/formal-export 分支的 docs/api/formal.md 和工作台控制器对接。以下流程已用模拟响应验证，仍需连接实际服务验收。
+
+1. 标注员在“我的任务”中按篇名进入工作台。任务和待办分页读取，响应分别为 {tasks, total} 和 {assignments, total}。
+2. 工作台从 document.text 和 document.reasonRange 读取冻结全文和理由边界。保存时附带服务端下发的 phaseContext 和当前 expectedRev。退回后先看退回原因，再按新一轮令牌保存。
+3. CUT 阶段划选片段，ELEMENT 阶段沿用复核后的边界并标类型。这两步都发往 phase-submissions，送审后点击“刷新进度”获取复核结果。
+4. RELATION 阶段沿用已复核要素。点击关系再选“修改”可原位更新表达式。组合与匹配共用一个图元时，连续点击切换关系。按 Ctrl 多选或 Shift 拖线时使用选中的表达式。
+5. 只有服务端开放 SUBMIT 时才能提交个人标注。收到 422 时，点击问题定位到要素或关系，修正后重新提交。提交成功显示回执编号、时间和当时的任务阶段。
+
+### 其余接口待后端核对
 
 按 V2.2 说明书接入的请求集中在 `src/api/` 和 `src/organization/`。以下字段为当前前端使用的联调样例，尚未与真实服务核对。
 
 - 组织身份采用中文名称。正式侧为最高管理、管理员、标注员、裁定员，教学侧为老师、学生。创建组织提交 `{name}`，申请入团和加入班级分别提交 `{inviteCode}`、`{classCode}`。成功后重新取当前会话。
-- 列表返回数组。成员提供 accountId、name、roles。文书提供 documentId、revisionId、title、kind。预览返回 previewId、text、reasonStart、reasonEnd，上传文件字段为 file。任务启动由 canStart 控制。
-- 在团体或班级路径后追加 `/workspaces/{kind}/{workId}`。annotation 用 assignmentId，review 用 taskItemId，answer 用 revisionId，exercise 用 exerciseItemId。工作台示例响应如下。
+- 其他资源列表暂按数组读取。成员提供 accountId、name、roles。文书提供 documentId、revisionId、title、kind。预览返回 previewId、text、reasonStart、reasonEnd，上传文件字段为 file。管理员可启动草稿状态的任务。
+- 在团体或班级路径后追加 `/workspaces/{kind}/{workId}`。annotation 用 assignmentId，review 用 taskItemId，answer 用 revisionId，exercise 用 exerciseItemId。以下为教学工作台样例。
 
 ```json
 {
@@ -76,7 +86,7 @@ npm --prefix web run dev
 
 - 草稿 PUT 到工作台下的 `/draft`。写入包含 expectedRev、requestId、snapshot、layout。裁定稿另带 sourceSetRev 和 sources，保存返回 reviewRev。其他稿件保存返回 draftRev。提交路径见 `src/api/workspace.js`。
 - 待核实的列表路径含团体的 `/reviews?status=pending`、`/reviews?status=final` 和班级的 `/exercise-items`。学生反馈在 submitted 和 published 都为真时展示 answer、submission 两份只读工作台数据及 similarity。教师统计字段暂用 completedCount、totalCount、average、completed、incomplete 和 ranking。分数及排名均由服务端计算。
-- 尚未完成多人分步复核、候选稿采纳、成员审批与身份维护、定稿组合包生成和练习变更等流程。正式导出记录下载与工作台临时 SVG 下载是两个入口。
+- 尚未完成裁定员的分步复核、候选稿采纳、成员审批与身份维护、定稿组合包生成和练习变更等流程。正式导出记录下载与工作台临时 SVG 下载是两个入口。
 
 业务失败使用对应的 HTTP 错误状态和 `{ "ok": false, "message": "邮箱或密码错误" }`。开发联调时如字段有调整，统一在 `src/api/session.js` 对接。
 

@@ -27,16 +27,10 @@ function element(node) {
 }
 function term(node) {
   if (node.seq) return node.seq
-  if (node.seqs) return 'I(' + node.seqs.join(', ') + ')'
-  return print(graph.value.graph.nodes[node.id].term)
-}
-function references(n) {
-  const t = term(n)
-  return relations.filter(r => print(r.tree) === t ||
-    (n.merged && r.tree.t === 'M' && print(r.tree.c[0]) === t))
+  return print((node.terms.find(r => r.id === selected) || node.terms[0]).tree)
 }
 function chosen(n) {
-  return selected && (element(n)?.id === selected || references(n).some(r => r.id === selected))
+  return selected && (element(n)?.id === selected || n.terms?.some(r => r.id === selected))
 }
 watch(() => selected, () => {
   const n = graph.value.nodes.find(chosen)
@@ -51,7 +45,7 @@ function activate(n, e) {
     multi.value = multi.value.includes(id) ? multi.value.filter(x => x !== id) : [...multi.value, id]
   } else if (element(n)) emit('select', element(n).id)
   else {
-    const ids = references(n).map(r => r.id)
+    const ids = n.terms.map(r => r.id)
     if (ids.length) emit('select', ids[(ids.indexOf(selected) + 1) % ids.length])
   }
 }
@@ -124,7 +118,7 @@ function download() {
         :x1="a.x" :y1="a.y" :x2="tip(a,b)[0]" :y2="tip(a,b)[1]" stroke="black" :marker-end="edgeKind === 'out' ? 'url(#arrow)' : null" />
       <g v-for="n in visible" :key="n.id" :data-node="n.id" :transform="'translate(' + n.x + ' ' + n.y + ')'"
         :class="{ picked: chosen(n) || multi.includes(term(n)) }" @click="activate(n, $event)">
-        <title>{{ term(n) }}</title>
+        <title>{{ n.seq || n.terms.map(r => print(r.tree)).join(' · ') }}</title>
         <template v-if="n.kind === 'rel'">
           <circle :r="n.w / 2" stroke="black" :fill="n.rel === 'solid' ? 'black' : 'white'" />
           <path v-if="n.rel === 'plus'" d="M-5 0H5 M0 -5V5" stroke="black" />
