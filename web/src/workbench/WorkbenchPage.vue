@@ -4,6 +4,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ArrowLeft, Save } from '@lucide/vue'
 import { phases, receiptText } from '../api/formal.js'
 import { workspace } from '../api/workspace.js'
+import { describeIssue } from './issues.js'
 import Editor from './Editor.vue'
 import './workbench.css'
 
@@ -15,6 +16,8 @@ const dirty = ref(false)
 const busy = ref(false)
 const sending = ref(false)
 const error = ref('')
+const editor = ref()
+const issues = ref([])
 const conflict = ref(false)
 const incoming = ref(null)
 const compared = ref()
@@ -30,6 +33,7 @@ const canSubmit = computed(() => writable.value && doc.value.allowedActions.incl
   personal ? (phaseReview.value ? 'SUBMIT_PHASE' : 'SUBMIT') : 'submit'))
 let savedInPhase = false
 function load(data) {
+  issues.value = []
   doc.value = data
   savedInPhase = false
   receipt.value = personal && data.submission ? receiptText(data.submission) : ''
@@ -38,6 +42,7 @@ function load(data) {
   error.value = ''
 }
 function failed(e) {
+  if (e.issues?.length && doc.value) issues.value = e.issues.map(issue => describeIssue(doc.value.snapshot, issue))
   if (e.status === 401 && !dirty.value) return emit('expired')
   if (e.status === 409 && ['DRAFT_CHANGED', 'SOURCE_CHANGED', 'VERSION_CONFLICT'].includes(e.code)) conflict.value = true
   error.value = e.status === 401 ? '登录已失效。请在新标签页登录后重试保存。'
@@ -55,6 +60,7 @@ async function read(compare) {
   finally { busy.value = false }
 }
 function changed() {
+  issues.value = []
   serial++
   dirty.value = true
   clearTimeout(timer)
@@ -72,8 +78,10 @@ async function save(force = false) {
     dirty.value = serial !== sent
     if (dirty.value) timer = setTimeout(save, 300)
     return !dirty.value
-  } catch (e) { failed(e) }
-  finally { busy.value = false }
+  } catch (e) {
+    if (serial === sent || e.status !== 422) failed(e)
+    if (serial !== sent && !conflict.value) timer = setTimeout(save, 300)
+  } finally { busy.value = false }
 }
 async function submit() {
   if (busy.value || conflict.value || !canSubmit.value || sending.value) return
@@ -82,6 +90,7 @@ async function submit() {
   try {
     // 退回或切换阶段后，旧修订号仍在，须先按新 phaseContext 保存一次。
     if ((dirty.value || (personal && !savedInPhase)) && !await save(true)) return
+    issues.value = []
     const result = await api.submit(doc.value)
     receipt.value = personal ? receiptText(result) : result.attemptNo ? '已提交第 ' + result.attemptNo + ' 版' : work.action + '成功'
     error.value = ''
@@ -91,10 +100,10 @@ async function submit() {
 }
 function leave() {
   if (sending.value || (busy.value && dirty.value)) return false
-  return !dirty.value || window.confirm('当前修改尚未保存，确定放弃修改并离开？')
+  return (!dirty.value && !editor.value?.editingId) || window.confirm('当前修改尚未保存，确定放弃修改并离开？')
 }
 function preventClose(e) {
-  if (dirty.value || sending.value) e.preventDefault()
+  if (dirty.value || sending.value || editor.value?.editingId) e.preventDefault()
 }
 onBeforeRouteLeave(leave)
 onBeforeRouteUpdate(leave)
@@ -117,16 +126,22 @@ onUnmounted(() => {
         <span v-if="personal" class="phase">{{ phases[doc.phase] }}阶段</span>
         <small class="muted">{{ receipt || (conflict ? '版本冲突' : busy ? '保存中…' : dirty ? '未保存' : writable ? '已保存' : '只读') }} · r{{ doc.draftRev }}</small>
         <button v-if="writable" class="btn" :disabled="!dirty || busy || conflict || sending" @click="save()"><Save />保存草稿</button>
-        <button v-if="canSubmit" class="btn primary" :disabled="busy || conflict || sending" @click="submit">{{ action }}</button>
+        <button v-if="canSubmit" class="btn primary" :disabled="busy || conflict || sending || !!editor?.editingId" @click="submit">{{ action }}</button>
         <button v-if="personal && !writable" class="btn" :disabled="busy" @click="read(false)">刷新进度</button>
       </template>
     </div>
     <p v-if="doc?.returnReason && !receipt" class="phase-note">退回原因 · {{ doc.returnReason }}</p>
-    <p v-if="error" role="alert">{{ error }}
+    <div v-if="error" role="alert">{{ error }}
       <button v-if="conflict" class="link" :disabled="busy" @click="read(true)">查看新稿</button>
       <button v-else-if="!doc" class="link" @click="read(false)">重试</button>
-    </p>
-    <Editor v-if="doc" :key="version" :doc="doc" :editable="writable && !sending" @change="changed" />
+      <ul v-if="issues.length" class="issue-list">
+        <li v-for="(issue, index) in issues" :key="index">
+          <button v-if="issue.target" class="link" @click="editor.locate(issue.target)">{{ issue.text }}</button>
+          <span v-else>{{ issue.text }}</span>
+        </li>
+      </ul>
+    </div>
+    <Editor v-if="doc" ref="editor" :key="version" :doc="doc" :editable="writable && !sending" @change="changed" />
     <p v-else-if="busy">正在加载文书…</p>
     <dialog ref="compared" class="box compare">
       <template v-if="incoming">

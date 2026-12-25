@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { affected, label, removeElement, setElement, suggest, types } from './model.js'
 import { addRelation, expand, kinds, print } from './relations.js'
 import SourceText from './SourceText.vue'
@@ -18,6 +18,19 @@ const range = ref(null)
 const type = ref('SF')
 const message = ref('')
 const expression = ref('')
+const editingId = ref('')
+const field = ref()
+const tools = ref()
+const activeIds = computed(() => {
+  const ids = new Set()
+  function visit(id) {
+    if (ids.has(id)) return
+    ids.add(id)
+    snapshot.relations.find(r => r.relationId === id)?.args.forEach(a => visit(a.id))
+  }
+  if (selected.value) visit(selected.value)
+  return ids
+})
 const kind = ref('S')
 const removing = ref(false)
 const replacement = ref('')
@@ -34,7 +47,22 @@ const suggestions = computed(() => suggest(doc.text, doc.reasonStart, doc.reason
   .filter(r => !snapshot.elements.some(e => e.start < r.end && r.start < e.end)))
 const shortcuts = Object.keys(types).slice(0, 6)
 const list = ref()
+function cancelEdit() {
+  editingId.value = expression.value = message.value = ''
+}
+function revise(relation) {
+  editingId.value = relation.id
+  expression.value = print(relation.tree)
+  nextTick(() => field.value.focus())
+}
+function locate(id) {
+  choose(id)
+  const relation = relations.value.find(r => r.id === id)
+  if (relation && canLink.value) revise(relation)
+}
+defineExpose({ locate, editingId })
 function choose(id) {
+  if (editingId.value) cancelEdit()
   selected.value = id
   range.value = null
   message.value = replacement.value = ''
@@ -43,6 +71,7 @@ function choose(id) {
   window.getSelection().removeAllRanges()
 }
 function selectRange(r) {
+  if (editingId.value) cancelEdit()
   if (r.start < doc.reasonStart || r.end > doc.reasonEnd) {
     message.value = '请只在裁判理由范围内标注。'
     return
@@ -69,9 +98,9 @@ function apply(tag) {
     return setElement(doc, r.start, r.end, tag, marked.value?.id)
   })
 }
-function add(input) {
+function add(input, replaceId) {
   edit(() => {
-    const id = addRelation(snapshot, input)
+    const id = addRelation(snapshot, input, replaceId)
     expression.value = ''
     return id
   })
@@ -99,7 +128,10 @@ function keys(e) {
     if (snapshot.elements[i]) choose(snapshot.elements[i].id)
   }
 }
-watch(selected, () => list.value?.querySelector('.active')?.scrollIntoView({ block: 'nearest' }), { flush: 'post' })
+watch(selected, () => {
+  list.value?.querySelector('.active')?.scrollIntoView({ block: 'nearest' })
+  tools.value?.querySelector('.active')?.scrollIntoView({ block: 'nearest' })
+}, { flush: 'post' })
 onMounted(() => window.addEventListener('keydown', keys))
 onUnmounted(() => window.removeEventListener('keydown', keys))
 </script>
@@ -107,7 +139,7 @@ onUnmounted(() => window.removeEventListener('keydown', keys))
 <template>
   <div class="panes" :class="{ staged: cutting || typing }">
     <section class="box">
-      <SourceText :doc="doc" :editable="canCut" :selected="selected" @select="choose" @range="selectRange" />
+      <SourceText :doc="doc" :editable="canCut" :active-ids="activeIds" @select="choose" @range="selectRange" />
     </section>
     <section class="box">
       <div class="box-head row"><strong>{{ cutting ? '片段' : '要素' }} · {{ snapshot.elements.length }}</strong>
@@ -153,7 +185,7 @@ onUnmounted(() => window.removeEventListener('keydown', keys))
       </div>
       <p v-if="message" role="alert" class="wb-hint">{{ message }}</p>
       <div ref="list" class="element-list">
-        <button v-for="e in snapshot.elements" :key="e.id" :class="{ active: e.id === selected }" @click="choose(e.id)">
+        <button v-for="e in snapshot.elements" :key="e.id" :class="{ active: activeIds.has(e.id) }" @click="choose(e.id)">
           <template v-if="cutting"><strong>片段</strong>　<code>[{{ e.start }}, {{ e.end }})</code></template>
           <template v-else><strong>{{ e.seq ? 'P' + e.seq : '—' }}</strong>　<code>{{ label(e) }}</code>　{{ types[label(e)] || '待标注' }}</template>
           <p>{{ doc.text.slice(e.start, e.end) }}</p>
@@ -163,22 +195,30 @@ onUnmounted(() => window.removeEventListener('keydown', keys))
     </section>
     <section v-if="!cutting && !typing" class="box">
       <div class="box-head"><strong>论证图</strong></div>
-      <ArgumentGraph :elements="snapshot.elements" :relations="relations" :selected="selected" :kind="kind" :editable="canLink"
+      <ArgumentGraph :elements="snapshot.elements" :relations="relations" :selected="selected" :kind="kind" :editable="canLink && !editingId"
         @select="choose" @connect="items => add(kind + '(' + items.join(',') + ')')" />
-      <div class="relation-tools">
-        <form v-if="canLink" @submit.prevent="add(expression)">
-          <div class="row">
+      <div ref="tools" class="relation-tools">
+        <form v-if="canLink" @submit.prevent="add(expression, editingId)">
+          <div v-if="editingId" class="row">
+            <strong>修改关系</strong>
+            <small v-if="affectedIds.length">同步更新 {{ affectedIds.length }} 条引用</small>
+            <button type="button" class="link" @click="cancelEdit">取消</button>
+          </div>
+          <div v-else class="row">
             <select v-model="kind" aria-label="拖线关系">
               <option v-for="(name,k) in kinds" :key="k" :value="k">{{ k }} {{ name }}</option>
             </select>
             <small class="muted">Shift 拖线 · Ctrl 多选</small>
           </div>
-          <div class="row"><input v-model="expression" aria-label="关系表达式" placeholder="S(J(P1, P2), P3)" required>
-            <button class="btn">添加关系</button></div>
+          <div class="row"><input ref="field" v-model="expression" aria-label="关系表达式" placeholder="S(J(P1, P2), P3)" required>
+            <button class="btn">{{ editingId ? '更新关系' : '添加关系' }}</button></div>
         </form>
         <div v-for="r in relations" :key="r.id" class="row relation" :class="{ active: selected === r.id }">
           <button @click="choose(r.id)"><code>{{ print(r.tree) }}</code></button>
-          <button v-if="canLink && selected === r.id" class="danger" @click="removing = true">删除</button>
+          <template v-if="canLink && selected === r.id && !editingId && !removing">
+            <button class="link" @click="revise(r)">修改</button>
+            <button class="danger" @click="removing = true">删除</button>
+          </template>
         </div>
       </div>
     </section>

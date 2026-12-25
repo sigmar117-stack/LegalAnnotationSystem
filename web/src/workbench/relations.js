@@ -1,5 +1,5 @@
 import { newId } from '../id.js'
-import { isProposition } from './model.js'
+import { affected, isProposition } from './model.js'
 
 export const kinds = { S: '支持', A: '反对', J: '组合', M: '匹配', I: '同一' }
 
@@ -40,26 +40,35 @@ export function print(tree) {
   return tree.p || tree.t + '(' + tree.c.map(print).join(', ') + ')'
 }
 
-export function addRelation(snapshot, expression) {
+export function addRelation(snapshot, expression, replaceId) {
+  const current = replaceId && snapshot.relations.find(r => r.relationId === replaceId)
+  const ancestors = current ? affected(snapshot.relations, replaceId, 'relation') : []
   const elements = snapshot.elements.filter(isProposition)
   const additions = []
-  function convert(tree) {
+  function convert(tree, root = false) {
     if (tree.p) {
       const e = elements.find(e => 'P' + e.seq === tree.p)
       if (!e) throw Error('未找到命题 ' + tree.p + '。')
       return { op: 'proposition', id: e.id }
     }
-    const args = tree.c.map(convert)
+    const args = tree.c.map(child => convert(child))
     const exists = [...snapshot.relations, ...additions].find(r =>
       r.kind === tree.t && r.args.length === args.length &&
       r.args.every((a, i) => a.id === args[i].id && a.op === args[i].op))
-    if (exists) return { op: 'relation', id: exists.relationId }
+    if (exists) {
+      if (root) throw Error(exists === current ? '表达式没有变化。' : '该关系已存在。')
+      if (exists === current || ancestors.includes(exists)) throw Error('修改后关系会循环引用。')
+      return { op: 'relation', id: exists.relationId }
+    }
+    if (root && current) {
+      Object.assign(current, { kind: tree.t, args })
+      return { op: 'relation', id: replaceId }
+    }
     const relationId = newId()
     additions.push({ relationId, kind: tree.t, args })
     return { op: 'relation', id: relationId }
   }
-  const root = convert(parse(expression))
-  if (!additions.length) throw Error('该关系已存在。')
+  const root = convert(parse(expression), true)
   snapshot.relations.push(...additions)
   return root.id
 }

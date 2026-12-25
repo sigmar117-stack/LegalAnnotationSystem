@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { workspace } from '../src/api/workspace.js'
 import { setElement, suggest, removeElement, affected } from '../src/workbench/model.js'
 import { addRelation, expand, print, parse } from '../src/workbench/relations.js'
+import { describeIssue } from '../src/workbench/issues.js'
 import { layout } from '../src/workbench/graph.js'
 
 function makeDoc() {
@@ -83,4 +84,24 @@ test('没有 randomUUID 时也能建立元素、关系并保存', async t => {
     return Response.json({ ok: true, data: { draftRev: 1 } })
   })
   assert.equal(await workspace('formal/teams/G1', 'annotation', 'A1').save(doc), 1)
+})
+
+test('按校验路径定位内层关系，更新匹配端点后外层引用不变', () => {
+  const doc = makeDoc()
+  const s = doc.snapshot
+  for (const { start, end } of suggest(doc.text, 3, doc.reasonEnd)) setElement(doc, start, end, 'SF')
+  const outer = addRelation(s, 'S(M(J(1,2),3),5)')
+  const match = s.relations[1].relationId
+  const issue = describeIssue(s, { id: outer, path: 'c[0].c[1]', reason: 'EXPECTED_GENERAL' })
+  assert.equal(issue.target, match)
+  assert.match(issue.text, /第 2 项 P3 · 此处需要一般判断/)
+  assert.equal(describeIssue(s, { id: match, path: 'args[1]', reason: 'EXPECTED_GENERAL' }).target, match)
+  const original = structuredClone(s)
+  assert.throws(() => addRelation(s, 'S(J(1,4),S(M(J(1,2),3),5))', match), /循环/)
+  assert.throws(() => addRelation(s, 'J(1,2)', match), /已存在/)
+  assert.deepEqual(s, original)
+  assert.equal(addRelation(s, 'M(J(1,2),4)', match), match)
+  assert.equal(s.relations.length, 3)
+  assert.equal(s.relations[2].args[0].id, match)
+  assert.equal(print(expand(s)[2].tree), 'S(M(J(P1, P2), P4), P5)')
 })

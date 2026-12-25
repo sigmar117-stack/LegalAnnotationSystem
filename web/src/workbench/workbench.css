@@ -36,6 +36,9 @@
 .relation-tools { border-top: 1px solid var(--line); }
 .relation-tools form .row { margin-bottom: 8px; }
 .relation { padding: 6px; }
+.issue-list { padding-left: 20px; max-height: 100px; overflow: auto; line-height: 1.8; }
+.relation button:first-child { min-width: 0; text-align: left; margin-right: auto; }
+.relation .link { white-space: nowrap; }
 .relation code { overflow-wrap: anywhere; }
 .compare { width: min(900px, 94%); color: inherit; }
 .compare::backdrop { background: #1f23284d; }
