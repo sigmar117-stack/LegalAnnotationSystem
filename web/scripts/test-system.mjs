@@ -1,0 +1,172 @@
+// Run against a disposable local database seeded by seed-test-identities.
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { adopt } from '../src/review/review.js'
+import { assemble } from '../src/exchange/archive.js'
+import { unzipSync } from 'fflate'
+
+const url = 'http://127.0.0.1:' + (process.env.LEGAL_SERVER_PORT || 8080) + '/api/'
+const password = process.env.LEGAL_TEST_PASSWORD
+assert.ok(password,'Set LEGAL_TEST_PASSWORD to the seeded password')
+const uid = () => randomUUID()
+const deadline = new Date(Date.now()+86400000).toISOString()
+const title = '劳务合同-' + uid().slice(0,8)
+const text = '甲已交货。乙应付款。'
+const base = { elements:[{id:'p1',seq:1,start:0,end:5,code:'SF',sub:null},
+    {id:'p2',seq:2,start:5,end:10,code:'SM',sub:null}],
+  relations:[{ relationId:'r1',kind:'S',args:['p1','p2'].map(id => ({ op:'proposition',id })) }] }
+
+async function login(user,domain='formal') {
+  const res = await fetch(url + domain+'/sessions',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({ email:user+'@test.local',password })})
+  assert.equal(res.status,200,'login '+user)
+  const cookie = res.headers.get('set-cookie').split(';')[0]
+  return async (path,body,method=body?'POST':'GET',expected) => {
+    const form = body instanceof FormData
+    const response = await fetch(url + domain + '/' + path,{method,
+      headers:form ? {cookie} : {cookie,'Content-Type':'application/json'},body:body == null ? undefined : form ? body : JSON.stringify(body)})
+    if (response.headers.get('Content-Type')?.startsWith('application/zip')) return new Uint8Array(await response.arrayBuffer())
+    const result = await response.json()
+    if (expected) {
+      assert.equal(response.status,expected,method+' '+path+' '+JSON.stringify(result).slice(0,220))
+      return result
+    }
+    assert.ok(response.ok && result.ok,method+' '+path+' '+JSON.stringify(result).slice(0,300))
+    return result.data
+  }
+}
+async function createDoc(api,prefix) {
+  const p=await api(prefix+'previews',{text})
+  const d=await api(prefix+'documents',{...p,title,kind:'判决书'})
+  assert.equal(d.text,text)
+  return d
+}
+
+async function teaching() {
+  const teacher=await login('teacher','teaching')
+  const student=await login('stu1','teaching')
+  const second=await login('stu2','teaching')
+  const group=await teacher('classes',{name:title})
+  const c='classes/'+group.id+'/'
+  await second(c+'documents',null,'GET',403)
+  for (const api of [student,second]) await api('memberships',{classCode:group.classCode})
+  await student(c+'members',null,'GET',403)
+  const d=await createDoc(teacher,c)
+  const answer='workspaces/answer/'+d.revisionId
+  await student(c+answer,null,'GET',403)
+  const standard=await teacher(c+answer)
+  const a={...standard.snapshot,...base}
+  await teacher(c+answer+'/draft',{expectedRev:0,snapshot:a,layout:{},requestId:uid()},'PUT')
+  await teacher(c+'revisions/'+d.revisionId+'/answers',{draftRev:1,requestId:uid()})
+  const published=await teacher(c+'exercises',{name:title,deadline,autoPublish:false,items:[{revisionId:d.revisionId}],requestId:uid()})
+  const ex=c+'exercises/'+published.exerciseId
+  const key=published.items[0].exerciseItemId
+  const work=c+'workspaces/exercise/'+key
+  const item=c+'exercise-items/'+key
+  const s=await student(work)
+  assert.deepEqual(s.snapshot.elements,[])
+  const save={expectedRev:0,snapshot:{...s.snapshot,...base},layout:{},requestId:uid()}
+  assert.equal((await student(work+'/draft',save,'PUT')).draftRev,1)
+  assert.equal((await student(work+'/draft',save,'PUT')).draftRev,1)
+  await student(work+'/draft',{...save,requestId:uid()},'PUT',409)
+  const submit={draftRev:1,requestId:uid()}
+  assert.equal((await student(item+'/submissions',submit)).attemptNo,1)
+  assert.equal((await student(item+'/submissions',submit)).attemptNo,1)
+  assert.equal((await student(item+'/submissions',{...submit,requestId:uid()})).attemptNo,2)
+  assert.equal((await student(item+'/feedback')).answer,undefined)
+  await teacher(ex+'/publish',{requestId:uid()})
+  assert.equal((await second(item+'/feedback')).answer,undefined)
+  assert.equal((await student(item+'/feedback')).similarity,100)
+  await teacher(c+answer+'/draft',{expectedRev:1,snapshot:{...a,relations:[]},layout:{},requestId:uid()},'PUT')
+  await teacher(c+'revisions/'+d.revisionId+'/answers',{draftRev:2,requestId:uid()})
+  assert.equal((await student(item+'/feedback')).similarity,100)
+  const stats=await teacher(ex+'/statistics')
+  assert.deepEqual([stats.totalCount,stats.completedCount,stats.average],[2,1,100])
+  await student(ex+'/statistics',null,'GET',403)
+  await teacher(ex+'/close',{requestId:uid()})
+  await student(item+'/submissions',{draftRev:1,requestId:uid()},'POST',422)
+  assert.deepEqual((await student(work)).allowedActions,[])
+  console.log('Teaching passed',group.id)
+}
+
+async function formal() {
+  const [admin,first,second,curator] = await Promise.all(['admin','ann1','ann2','cur1'].map(u => login(u)))
+  const g='teams/team-a/'
+  const doc=await createDoc(admin,g)
+  await first(g+'documents',null,'GET',403)
+  const input={name:title,guideVersion:'v1.2',deadline,curatorIds:['u-cur1'],defaultCuratorId:'u-cur1',
+    items:[{revisionId:doc.revisionId,annotatorIds:['u-ann1','u-ann2']}],requestId:uid()}
+  const task=await admin(g+'tasks',input)
+  assert.equal((await admin(g+'tasks',input)).taskId,task.taskId)
+  const {taskItemId,assignments}=task.items[0]
+  const item=g+'task-items/'+taskItemId
+  await admin(g+'tasks/'+task.taskId+'/start',{requestId:uid()})
+  const users=[first,second]
+  const ids=users.map((_,i)=>assignments.find(a=>a.userId==='u-ann'+(i+1)).assignmentId)
+  const works=ids.map(id=>g+'workspaces/annotation/'+id)
+  await first(works[1],null,'GET',403)
+  const revise=await admin(g+'documents/'+doc.documentId,{...doc,text:'改。',reasonStart:0,reasonEnd:2},'PUT')
+  assert.notEqual(revise.revisionId,doc.revisionId)
+  assert.equal((await first(works[0])).document.text,text)
+  assert.equal((await admin(g+'documents/'+doc.documentId,null,'DELETE')).status,'ARCHIVED')
+  for (const phase of ['CUT','ELEMENT','RELATION']) {
+    for (const [i,api] of users.entries()) {
+      const work=await api(works[i])
+      assert.equal(work.phase,phase)
+      let snapshot=work.snapshot
+      if (phase==='CUT') snapshot.elements=base.elements.map(e=>({...e,seq:null,code:null}))
+      if (phase==='ELEMENT') snapshot.elements=base.elements
+      if (phase==='RELATION') snapshot.relations=base.relations
+      const put={expectedRev:work.draftRev,phaseContext:work.phaseContext,snapshot,layout:{},requestId:uid()}
+      const saved=await api(works[i]+'/draft',put,'PUT')
+      assert.equal(saved.draftRev,work.draftRev+1)
+      assert.equal((await api(works[i]+'/draft',put,'PUT')).draftRev,saved.draftRev)
+      if (phase==='RELATION') {
+        const submit={draftRev:saved.draftRev,requestId:uid()}
+        const path=g+'assignments/'+ids[i]+'/submissions'
+        const receipt=await api(path,submit)
+        assert.equal((await api(path,submit)).submissionId,receipt.submissionId)
+        assert.deepEqual((await api(works[i])).allowedActions,['VIEW'])
+      } else {
+        await api(g+'assignments/'+ids[i]+'/phase-submissions',{phase,draftRev:saved.draftRev,requestId:uid()})
+        if (!i) assert.equal((await curator(item+'/phase-review?phase='+phase)).candidates.length,0)
+      }
+    }
+    if (phase!=='RELATION') {
+      const view=await curator(item+'/phase-review?phase='+phase)
+      assert.equal(view.ready,true)
+      const {roundNo,phaseSourceRev}=view.round
+      const snapshot={...view.candidates[0].snapshot,scopeId:taskItemId}
+      await curator(item+'/phase-review/decisions',{phase,roundNo,phaseSourceRev,decision:'PASS',confirmedSnapshot:snapshot,requestId:uid()})
+    }
+    console.log(phase,'passed')
+  }
+  await first(item+'/candidates',null,'GET',403)
+  const candidates=await curator(item+'/candidates')
+  const path=g+'workspaces/review/'+taskItemId
+  const view=await curator(path)
+  const merged=adopt(view,candidates.candidates[0].submission)
+  const {sourceSetRev}=view
+  const save=await curator(path+'/draft',{expectedRev:0,sourceSetRev,...merged,layout:{},requestId:uid()},'PUT')
+  const dispute=await curator(item+'/disputes',{sourceSetRev,entryRef:merged.snapshot.elements[0].id,kind:'CORE',
+    opinions:[{participantRef:'标注员甲',text:'需要核实类型'}],requestId:uid()})
+  const finalize={reviewRev:save.reviewRev,sourceSetRev,requestId:uid()}
+  await curator(item+'/final',finalize,'POST',409)
+  await curator(item+'/disputes/'+dispute.disputeId+'/resolution',{sourceSetRev,decision:'保留',expertRef:'负责人',reason:'符合指南',requestId:uid()})
+  const result=await curator(item+'/final',finalize)
+  assert.equal(result.stage,'OUTPUT')
+  const record=await admin(g+'exports',{finalIds:[result.finalId],formats:['JSON','CSV','XLSX','SVG','PNG','JPG'],requestId:uid()})
+  assert.equal(record.status,'COMPLETED',record.failureReason)
+  const archive=await admin(g+'exports/'+record.exportId+'/file')
+  const files=unzipSync(archive)
+  assert.ok(Object.keys(files).some(name=>name.endsWith('.xlsx')))
+  assert.equal(Object.keys(files).filter(name=>name.endsWith('.csv')).length,3)
+  await assemble(archive,record,async snapshot=>{
+    assert.equal(snapshot.relations[0].kind,'S')
+    return new Uint8Array([1])
+  })
+  console.log('Formal passed',result.finalId)
+}
+
+if (process.argv[2]!=='formal') await teaching()
+if (process.argv[2]!=='teaching') await formal()
