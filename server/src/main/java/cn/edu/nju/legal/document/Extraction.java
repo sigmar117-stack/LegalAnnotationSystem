@@ -10,6 +10,8 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.Charset;
+import java.nio.charset.CharacterCodingException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -38,7 +40,14 @@ public final class Extraction {
     public static String read(MultipartFile file) {
         String name = String.valueOf(file.getOriginalFilename()).toLowerCase(Locale.ROOT);
         try {
-            if (name.endsWith(".txt")) return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(file.getBytes())).toString();
+            if (name.endsWith(".txt")) {
+                ByteBuffer bytes = ByteBuffer.wrap(file.getBytes());
+                try {
+                    return StandardCharsets.UTF_8.newDecoder().decode(bytes).toString();
+                } catch (CharacterCodingException ex) {
+                    return Charset.forName("GBK").newDecoder().decode(bytes.rewind()).toString();
+                }
+            }
             if (name.endsWith(".docx")) {
                 try (var input=file.getInputStream(); var doc=new XWPFDocument(input); var extractor=new XWPFWordExtractor(doc)) {
                     return extractor.getText();
@@ -48,8 +57,8 @@ public final class Extraction {
                 try (var pdf=Loader.loadPDF(file.getBytes())) { return new PDFTextStripper().getText(pdf); }
             }
         } catch (IOException | org.apache.poi.ooxml.POIXMLException | org.apache.poi.UnsupportedFileFormatException e) {
-            throw ApiException.invalid("无法解析文件，请检查文件内容、加密状态和文本编码");
+            throw ApiException.invalid("无法解析文件「" + file.getOriginalFilename() + "」，请检查文件内容、加密状态和文本编码");
         }
-        throw ApiException.invalid("支持 UTF-8 TXT、DOCX 或文本型 PDF");
+        throw ApiException.invalid("支持 UTF-8 或 GBK 编码的 TXT、DOCX 或文本型 PDF");
     }
 }

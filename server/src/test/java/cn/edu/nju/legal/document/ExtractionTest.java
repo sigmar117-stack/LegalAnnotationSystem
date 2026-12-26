@@ -16,6 +16,13 @@ class ExtractionTest {
         assertEquals("本院认为，甲应还款。",text.substring(p.reasonStart(),p.reasonEnd()));
         assertEquals("（2026）苏01民初100号",p.meta().get("caseNumber"));
     }
+    @Test void legacyChineseText() throws Exception {
+        var text="本院认为，甲应还款。";
+        assertEquals(text,Extraction.read(file("中文.txt",text.getBytes("GBK"))));
+        var error=assertThrows(cn.edu.nju.legal.common.ApiException.class,
+            () -> Extraction.read(file("残缺.txt",new byte[]{(byte)0x81})));
+        assertTrue(error.getMessage().contains("残缺.txt"));
+    }
     @Test void word() throws Exception {
         try (var doc=new XWPFDocument(); var out=new ByteArrayOutputStream()) {
             doc.createParagraph().createRun().setText("本院认为");
