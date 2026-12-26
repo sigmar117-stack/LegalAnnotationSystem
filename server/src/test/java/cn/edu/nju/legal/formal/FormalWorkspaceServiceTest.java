@@ -186,6 +186,9 @@ public final class FormalWorkspaceServiceTest {
             catch (RuntimeException ex) { task=old;drafts=d;rounds=r;phases=p;submissions=s;receipts=k;handoffs=h;throw ex; }
         }
         public List<FormalTask> findByTeam(String team) { return task.teamId().equals(team) ? List.of(task) : List.of(); }
+        public List<String> findHandoffTaskIds(HandoffScope scope) {
+            return FormalTaskServiceTest.handoffTaskIds(findByTeam(scope.teamId()), scope);
+        }
         public Optional<String> findTaskIdByItem(String team,String id) { return findByTeam(team).stream().filter(t->t.items().stream().anyMatch(i->i.id().equals(id))).map(FormalTask::id).findFirst(); }
         public Optional<String> findTaskIdByAssignment(String team,String id) { return findByTeam(team).stream().filter(t->t.items().stream().flatMap(i->i.assignments().stream()).anyMatch(a->a.id().equals(id))).map(FormalTask::id).findFirst(); }
         public Optional<FormalTask> lockTask(String team,String id) { return findByTeam(team).stream().filter(t->t.id().equals(id)).findFirst(); }

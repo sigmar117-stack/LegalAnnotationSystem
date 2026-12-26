@@ -1,6 +1,8 @@
 package cn.edu.nju.legal.integration;
 
+import cn.edu.nju.legal.formal.FormalTask;
 import cn.edu.nju.legal.formal.FormalTaskService;
+import cn.edu.nju.legal.formal.FormalTaskStore;
 import cn.edu.nju.legal.formal.FormalWorkspaceService;
 import cn.edu.nju.legal.team.TeamAccess;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -8,6 +10,7 @@ import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -25,6 +28,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class FormalPlatformIntegrationTests extends FormalPlatformTestSupport {
     @Autowired TeamAccess teamAccess;
     @Autowired FormalWorkspaceService workspace;
+    @Autowired FormalTaskStore taskStore;
 
     @Test
     void blocksRemovalRetirementAndRoleRevocationUntilHandoff() {
@@ -70,6 +74,69 @@ class FormalPlatformIntegrationTests extends FormalPlatformTestSupport {
     }
 
     @Test
+    void selectsUnfinishedDutiesByTeamAndRoleWithNoDuplicateTasks() {
+        members.ensureMember(team, FIRST, "CURATOR", OWNER, Instant.now());
+        var firstAndSecond = List.of(FIRST, SECOND);
+        var otherAnnotators = List.of(SECOND, REPLACEMENT);
+        var curatorOnly = List.of(CURATOR);
+        var withCollaboratingCurator = List.of(CURATOR, FIRST);
+        String annotationTask = createDraft(curatorOnly, List.of(item(revision, firstAndSecond))).id();
+        String curationTask = createDraft(withCollaboratingCurator, List.of(item(revision, otherAnnotators))).id();
+        String anotherRevision = insertDocument("第二篇合成理由", "乙。");
+        String bothTask = createDraft(withCollaboratingCurator,
+            List.of(item(revision, firstAndSecond), item(anotherRevision, firstAndSecond))).id();
+        var inactive = startTask();
+        replaceFirst(inactive);
+        var completed = createDraft(withCollaboratingCurator, List.of(item(revision, firstAndSecond)));
+        var partlyFinalized = createDraft(curatorOnly,
+            List.of(item(revision, firstAndSecond), item(anotherRevision, otherAnnotators)));
+
+        inTransaction(() -> {
+            teamAccess.lockMembershipScope(team, false);
+            // Seed historical task metadata with an active assignment on an already-finalized item.
+            FormalTask done = taskStore.lockTask(team, completed.id()).orElseThrow();
+            taskStore.update(done, done.withItem(done.items().get(0).finalizeItem()).withStage(FormalTask.Stage.OUTPUT));
+            FormalTask partial = taskStore.lockTask(team, partlyFinalized.id()).orElseThrow();
+            var finishedItem = partial.items().stream().filter(i -> i.revisionId().equals(revision)).findFirst().orElseThrow();
+            taskStore.update(partial, partial.withItem(finishedItem.finalizeItem()).withStage(FormalTask.Stage.REVIEWING));
+
+            var annotation = taskStore.findHandoffTaskIds(new FormalTaskStore.HandoffScope(team, FIRST, true, false));
+            assertEquals(2, annotation.size());
+            assertEquals(Set.of(annotationTask, bothTask), Set.copyOf(annotation));
+            var curation = taskStore.findHandoffTaskIds(new FormalTaskStore.HandoffScope(team, FIRST, false, true));
+            assertEquals(2, curation.size());
+            assertEquals(Set.of(curationTask, bothTask), Set.copyOf(curation));
+            var both = taskStore.findHandoffTaskIds(new FormalTaskStore.HandoffScope(team, FIRST, true, true));
+            assertEquals(3, both.size());
+            assertEquals(Set.of(annotationTask, curationTask, bothTask), Set.copyOf(both));
+            return null;
+        });
+        inTransaction(() -> {
+            teamAccess.lockMembershipScope("team-b", false);
+            assertTrue(taskStore.findHandoffTaskIds(new FormalTaskStore.HandoffScope("team-b", FIRST, true, true)).isEmpty());
+            return null;
+        });
+        assertConflict(revoke(FIRST));
+    }
+
+    @Test
+    void revokingOneRoleDoesNotCheckDutiesOfTheRetainedRole() {
+        startTask();
+        members.ensureMember(team, FIRST, "CURATOR", OWNER, Instant.now());
+        members.ensureMember(team, CURATOR, "ANNOTATOR", OWNER, Instant.now());
+
+        assertStatus(200, perform(request(patch(teamPath() + "/members/" + FIRST + "/roles").cookie(ownerCookie),
+            Map.of("roles", List.of("ANNOTATOR")))));
+        assertStatus(200, perform(request(patch(teamPath() + "/members/" + CURATOR + "/roles").cookie(ownerCookie),
+            Map.of("roles", List.of("CURATOR")))));
+        assertEquals(0, roleCount(FIRST, "CURATOR"));
+        assertEquals(0, roleCount(CURATOR, "ANNOTATOR"));
+        assertConflict(revoke(FIRST));
+        assertConflict(revoke(CURATOR));
+        assertEquals(2, membershipAuditCount());
+    }
+
+    @Test
     void submissionFirstRetainsDutyAndBlocksConcurrentRevocation() throws Exception {
         var task = startTask();
         long draft = prepareSubmission(task);
@@ -100,6 +167,16 @@ class FormalPlatformIntegrationTests extends FormalPlatformTestSupport {
 
     private record Task(String taskId, String itemId, String firstAssignment, String secondAssignment) { }
     private record Requests(MvcResult first, MvcResult second) { }
+
+    private FormalTask createDraft(List<String> curators, List<FormalTaskService.ItemInput> items) {
+        var input = new FormalTaskService.CreateInput("候选任务验收", GUIDE, Instant.now().plusSeconds(1800),
+            CURATOR, curators, items, id());
+        return tasks.create(team, OWNER, input).task();
+    }
+
+    private static FormalTaskService.ItemInput item(String revisionId, List<String> annotators) {
+        return new FormalTaskService.ItemInput(revisionId, null, null, annotators);
+    }
 
     private Task startTask() {
         var input = new FormalTaskService.CreateInput("合成任务", GUIDE, Instant.now().plusSeconds(1800), CURATOR,

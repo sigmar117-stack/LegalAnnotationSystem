@@ -60,6 +60,16 @@ public record FormalTask(String id, String teamId, String name, String guideVers
         return deadline;
     }
 
+    boolean hasAnnotationHandoff(String memberId) {
+        return items.stream().filter(item -> !item.finalized())
+                .flatMap(item -> item.assignments().stream())
+                .anyMatch(assignment -> assignment.active() && assignment.userId().equals(memberId));
+    }
+
+    boolean hasCuratorHandoff(String memberId) {
+        return stage != Stage.OUTPUT && curatorIds.contains(memberId);
+    }
+
     public FormalTask withStage(Stage updated) {
         return new FormalTask(id, teamId, name, guideVersion, deadline, updated,
                 createdBy, createdAt, curatorIds, items);

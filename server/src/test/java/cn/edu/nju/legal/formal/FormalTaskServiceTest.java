@@ -234,6 +234,11 @@ public final class FormalTaskServiceTest {
     }
 
     private static void check(boolean ok) { if (!ok) throw new AssertionError("condition failed"); }
+
+    static List<String> handoffTaskIds(List<FormalTask> tasks, FormalTaskStore.HandoffScope scope) {
+        return tasks.stream().filter(task -> (scope.annotation() && task.hasAnnotationHandoff(scope.memberId())) ||
+                (scope.curation() && task.hasCuratorHandoff(scope.memberId()))).map(FormalTask::id).toList();
+    }
     private static void equal(Object expected, Object actual) { if (!Objects.equals(expected, actual)) throw new AssertionError("Expected " + expected + ", got " + actual); }
     private static void problem(int status, String code, Runnable work) {
         try { work.run(); throw new AssertionError("expected " + code); }
@@ -280,6 +285,9 @@ public final class FormalTaskServiceTest {
             catch (RuntimeException ex) { tasks.clear(); tasks.putAll(oldTasks); receipts.clear(); receipts.putAll(oldReceipts); throw ex; }
         }
         @Override public List<FormalTask> findByTeam(String team) { return tasks.values().stream().filter(t -> t.teamId().equals(team)).toList(); }
+        @Override public List<String> findHandoffTaskIds(HandoffScope scope) {
+            return handoffTaskIds(findByTeam(scope.teamId()), scope);
+        }
         @Override public Optional<String> findTaskIdByItem(String team, String itemId) { return findByTeam(team).stream().filter(t -> t.items().stream().anyMatch(i -> i.id().equals(itemId))).map(FormalTask::id).findFirst(); }
         @Override public Optional<String> findTaskIdByAssignment(String team, String assignmentId) { return findByTeam(team).stream().filter(t -> t.items().stream().flatMap(i -> i.assignments().stream()).anyMatch(a -> a.id().equals(assignmentId))).map(FormalTask::id).findFirst(); }
         @Override public Optional<FormalTask> lockTask(String team, String taskId) { return Optional.ofNullable(tasks.get(taskId)).filter(t -> t.teamId().equals(team)); }

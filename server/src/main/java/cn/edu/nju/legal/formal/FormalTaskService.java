@@ -254,9 +254,17 @@ public final class FormalTaskService {
             if (!caller.contains(ADMIN) && (!Objects.equals(actorId, memberId) || caller.isEmpty()))
                 throw FormalProblem.forbidden();
             if (removedRoles == null || removedRoles.isEmpty()) throw FormalProblem.invalid("请指定要撤销的身份");
-            MemberHandoff handoff = handoffView(teamId, memberId);
-            if ((removedRoles.contains(ANNOTATOR) && !handoff.assignments().isEmpty()) ||
-                    (removedRoles.contains(CURATOR) && !handoff.curatorResponsibilities().isEmpty()))
+            requireIdentifier(memberId, "成员号", 128);
+            boolean annotation = removedRoles.contains(ANNOTATOR);
+            boolean curation = removedRoles.contains(CURATOR);
+            if (!annotation && !curation) return null;
+
+            // The exclusive team lock prevents concurrent formal writes between selection and task locks.
+            var scope = new FormalTaskStore.HandoffScope(teamId, memberId, annotation, curation);
+            List<FormalTask> locked = store.findHandoffTaskIds(scope).stream().sorted()
+                    .map(id -> lock(teamId, id)).toList();
+            if (locked.stream().anyMatch(task -> (annotation && task.hasAnnotationHandoff(memberId)) ||
+                    (curation && task.hasCuratorHandoff(memberId))))
                 throw FormalProblem.conflict("成员仍有未交接的正式标注或裁定责任");
             return null;
         });
@@ -267,7 +275,7 @@ public final class FormalTaskService {
         List<FormalTask> locked = store.findByTeam(teamId).stream().map(FormalTask::id).sorted()
                 .map(id -> lock(teamId, id)).toList();
         List<CuratorResponsibility> curators = locked.stream()
-                .filter(t -> t.stage() != Stage.OUTPUT && t.curatorIds().contains(memberId))
+                .filter(t -> t.hasCuratorHandoff(memberId))
                 .map(t -> new CuratorResponsibility(t.id(), t.name(), t.stage(), t.items().stream()
                         .filter(i -> !i.finalized() && i.finalCuratorId().equals(memberId)).map(Item::id).toList()))
                 .toList();

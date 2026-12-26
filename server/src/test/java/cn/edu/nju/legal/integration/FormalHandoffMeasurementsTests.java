@@ -54,13 +54,11 @@ class FormalHandoffMeasurementsTests extends FormalPlatformTestSupport {
                 List<QuerySample> samples = new ArrayList<>();
                 for (int i = 0; i < SAMPLES; i++) samples.add(measureQuery(observer));
                 printQuery(count, samples);
-                if (count == 1 || count == 100) {
-                    for (int i = 1; i <= LOCK_SAMPLES; i++) {
-                        WaitSample result = measureWait(observer);
-                        System.out.printf(Locale.ROOT,
-                            "HANDOFF_LOCK tasks=%d sample=%d confirmed_min_ms=%.3f request_ms=%.3f%n",
-                            count, i, millis(result.observedNs()), millis(result.requestNs()));
-                    }
+                for (int i = 1; i <= LOCK_SAMPLES; i++) {
+                    WaitSample result = measureWait(observer);
+                    System.out.printf(Locale.ROOT,
+                        "HANDOFF_LOCK tasks=%d sample=%d confirmed_min_ms=%.3f request_ms=%.3f%n",
+                        count, i, millis(result.observedNs()), millis(result.requestNs()));
                 }
             }
         }

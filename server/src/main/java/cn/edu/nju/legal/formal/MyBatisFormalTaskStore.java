@@ -36,6 +36,10 @@ public final class MyBatisFormalTaskStore implements FormalTaskStore {
         return mapper.selectTasks(teamId).stream().map(this::load).toList();
     }
 
+    @Override public List<String> findHandoffTaskIds(HandoffScope scope) {
+        return mapper.selectHandoffTaskIds(scope);
+    }
+
     @Override public Optional<String> findTaskIdByItem(String teamId, String itemId) {
         return Optional.ofNullable(mapper.selectTaskIdByItem(new ItemKey(teamId, itemId)));
     }

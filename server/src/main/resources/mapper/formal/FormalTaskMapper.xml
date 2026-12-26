@@ -5,6 +5,23 @@
     <select id="selectTasks" resultType="cn.edu.nju.legal.formal.FormalTaskMapper$TaskRow">
         SELECT <include refid="taskColumns"/> FROM formal_task WHERE team_id = #{value} ORDER BY created_at, id
     </select>
+    <select id="selectHandoffTaskIds" resultType="string">
+        <if test="annotation">
+            SELECT DISTINCT t.id
+            FROM formal_assignment a
+            JOIN formal_task_item i ON i.id = a.task_item_id
+            JOIN formal_task t ON t.id = i.task_id
+            WHERE a.user_id = #{memberId} AND a.active = TRUE AND i.finalized = FALSE
+              AND t.team_id = #{teamId}
+        </if>
+        <if test="annotation and curation">UNION</if>
+        <if test="curation">
+            SELECT t.id
+            FROM formal_task_curator c
+            JOIN formal_task t ON t.id = c.task_id
+            WHERE c.user_id = #{memberId} AND t.team_id = #{teamId} AND t.stage &lt;&gt; 'OUTPUT'
+        </if>
+    </select>
     <select id="selectTaskIdByItem" resultType="string">
         SELECT i.task_id FROM formal_task_item i JOIN formal_task t ON t.id = i.task_id
         WHERE t.team_id = #{teamId} AND i.id = #{itemId}

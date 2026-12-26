@@ -322,6 +322,7 @@ public final class FormalExchangeChecks {
         public void update(ExportRecord before,ExportRecord after,byte[] bytes){eq(before,records.put(after.id(),after));if(bytes==null)archives.remove(after.id());else archives.put(after.id(),bytes.clone());}
         public Optional<byte[]> archive(String t,String id){return lockExport(t,id).map(r->archives.get(id));}
         public List<FormalTask> findByTeam(String t){return db.findByTeam(t);}
+        public List<String> findHandoffTaskIds(HandoffScope scope){return db.findHandoffTaskIds(scope);}
         public Optional<String> findTaskIdByItem(String t,String i){return db.findTaskIdByItem(t,i);}
         public Optional<String> findTaskIdByAssignment(String t,String a){return db.findTaskIdByAssignment(t,a);}
         public Optional<FormalTask> lockTask(String t,String id){return db.lockTask(t,id);}

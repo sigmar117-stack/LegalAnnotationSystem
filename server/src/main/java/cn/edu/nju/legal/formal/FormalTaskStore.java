@@ -9,6 +9,11 @@ public interface FormalTaskStore {
 
     List<FormalTask> findByTeam(String teamId);
 
+    /** Find unlocked candidate IDs for the specified roles while the caller holds the exclusive team lock. */
+    List<String> findHandoffTaskIds(HandoffScope scope);
+
+    record HandoffScope(String teamId, String memberId, boolean annotation, boolean curation) { }
+
     Optional<String> findTaskIdByItem(String teamId, String itemId);
 
     Optional<String> findTaskIdByAssignment(String teamId, String assignmentId);

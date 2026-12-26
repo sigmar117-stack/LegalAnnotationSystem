@@ -19,6 +19,7 @@ public interface FormalTaskMapper {
                       String fingerprint, String responseJson) { }
 
     List<TaskRow> selectTasks(String teamId);
+    List<String> selectHandoffTaskIds(FormalTaskStore.HandoffScope scope);
     String selectTaskIdByItem(ItemKey key);
     String selectTaskIdByAssignment(AssignmentKey key);
     TaskRow lockTask(TaskKey key);
