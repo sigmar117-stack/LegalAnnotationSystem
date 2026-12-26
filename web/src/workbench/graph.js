@@ -35,7 +35,17 @@ function build(elements, relations) {
     if (!nodes[n.id]) { nodes[n.id] = n; order.push(n.id); }
     return nodes[n.id];
   }
+  // 同一关系合并到一个矩形。按命题序号排序，最大序号作为后续连线端点。
+  const identical = new Map()
+  for (const {tree} of relations) {
+    if (tree.t !== 'I') continue
+    const group = new Set(tree.c.flatMap(({p}) => identical.get(p) || [p]))
+    const seqs = [...group].sort((a,b) => Number(a.slice(1))-Number(b.slice(1)))
+    for (const p of seqs) identical.set(p,seqs)
+  }
   function propNode(seq) {
+    const seqs = identical.get(seq)
+    if (seqs) return addNode({ id: 'I:' + seqs.at(-1), kind: 'merge', seqs })
     return addNode({ id: 'p:' + seq, kind: 'prop', seq: seq });
   }
   // expand 为每条关系保留同一棵子树。图元按关系区分，只有 M(J(...), P) 共用组合节点。
@@ -50,7 +60,7 @@ function build(elements, relations) {
     const [source, target] = x.c
     let node
     if (x.t === 'I') {
-      node = addNode({ id, kind: 'merge', seqs: x.c.map(k => k.p) })
+      node = propNode(x.c[0].p)
     } else if (x.t === 'J') {
       node = addNode({ id, kind: 'rel', rel: 'plus' })
       // §5.3.2 组合多条匹配关系时，连到各自的匹配节点。

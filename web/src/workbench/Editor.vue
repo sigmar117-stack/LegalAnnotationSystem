@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { affected, label, removeElement, setElement, suggest, types } from './model.js'
+import { affected, label, propositionRoles, removeElement, setElement, suggest, types } from './model.js'
 import { addRelation, expand, kinds, print } from './relations.js'
 import SourceText from './SourceText.vue'
 import ArgumentGraph from './ArgumentGraph.vue'
@@ -38,6 +38,7 @@ const cuts = ref(false)
 const merging = ref(false)
 const marked = computed(() => snapshot.elements.find(e => e.id === selected.value))
 const next = computed(() => snapshot.elements[snapshot.elements.indexOf(marked.value) + 1])
+const roles = computed(() => propositionRoles(snapshot))
 const relations = computed(() => expand(snapshot))
 const affectedIds = computed(() => {
   const element = merging.value ? next.value : marked.value
@@ -188,6 +189,7 @@ onUnmounted(() => window.removeEventListener('keydown', keys))
         <button v-for="e in snapshot.elements" :key="e.id" :class="{ active: activeIds.has(e.id) }" @click="choose(e.id)">
           <template v-if="cutting"><strong>片段</strong>　<code>[{{ e.start }}, {{ e.end }})</code></template>
           <template v-else><strong>{{ e.seq ? 'P' + e.seq : '—' }}</strong>　<code>{{ label(e) }}</code>　{{ types[label(e)] || '待标注' }}</template>
+          <small v-if="roles.has(e.id)" class="muted"> · {{ roles.get(e.id) }}</small>
           <p>{{ doc.text.slice(e.start, e.end) }}</p>
         </button>
         <p v-if="!snapshot.elements.length" class="wb-hint">{{ canCut ? '划选原文或使用切分建议添加片段。' : '暂无要素。' }}</p>

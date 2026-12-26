@@ -4,6 +4,14 @@ const reasons = {
   UNKNOWN_PROP: '找不到引用的命题',
   UNKNOWN_RELATION: '找不到引用的关系',
   CYCLE: '存在循环引用',
+  MISSING_TEXT: '裁判理由中还有未切分的文字',
+  INVALID_SEQUENCE: '请核对命题序号',
+  INVALID_LABEL: '请选择有效的要素类型',
+  INVALID_RANGE: '请检查片段边界和重叠区间',
+  INVALID_NESTING: '关系嵌套方向不符合指南第 5.3 节',
+  DUPLICATE_RELATION: '存在内容相同的关系',
+  DUPLICATE_ENDPOINT: '端点重复',
+  IDENTITY_REPRESENTATIVE: '同一关系后续连线使用组内最大序号命题',
 }
 
 export function describeIssue(snapshot, issue) {

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { workspace } from '../src/api/workspace.js'
-import { setElement, suggest, removeElement, affected } from '../src/workbench/model.js'
+import { propositionRoles, setElement, suggest, removeElement, affected } from '../src/workbench/model.js'
 import { addRelation, expand, print, parse } from '../src/workbench/relations.js'
 import { describeIssue } from '../src/workbench/issues.js'
 import { layout } from '../src/workbench/graph.js'
@@ -135,4 +135,22 @@ test('组合匹配关系时接入两个独立的匹配节点，同一命题也�
   const inputs = graph.edges.filter(e => e.b.terms?.[0].id === joint)
   assert.equal(inputs.length, 2)
   assert.ok(inputs.every(e => e.a.rel === 'plus'))
+})
+
+test('同一命题合框并以最大序号连接，角色随支持链推导', () => {
+  const d = makeDoc()
+  const s = d.snapshot
+  for (const e of suggest(d.text,3,d.reasonEnd)) setElement(d,e.start,e.end,'SF')
+  addRelation(s,'I(P3,P1)')
+  addRelation(s,'S(P3,P2)')
+  addRelation(s,'S(P2,P4)')
+  const graph = layout(s.elements.map(e => ({seq:'P'+e.seq})),expand(s))
+  const group = graph.nodes.find(n => n.kind==='merge')
+  assert.deepEqual(group.seqs,['P1','P3'])
+  assert.ok(!graph.nodes.some(n => n.seq==='P1' || n.seq==='P3'))
+  assert.ok(graph.edges.some(e => e.a===group && e.b.rel==='solid'))
+  const roles=propositionRoles(s)
+  assert.equal(roles.get(s.elements[2].id),'前提')
+  assert.equal(roles.get(s.elements[1].id),'子结论')
+  assert.equal(roles.get(s.elements[3].id),'结论')
 })

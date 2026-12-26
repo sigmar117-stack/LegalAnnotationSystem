@@ -3,7 +3,7 @@ export const types = {
   SF: '个别事实判断', GF: '一般事实判断', SM: '个别规范判断',
   'SM-C': '合同及合同解释', 'GM-L': '法律条文', 'GM-I': '法律解释',
   'GM-U': '习惯与行业惯例', 'GM-M': '道德与价值观念', 'GM-O': '其他规范判断',
-  IS: '争议焦点', AS: '态度声明', SS: '整体总结', JG: '判决依据', JD: '裁判结果', 'Non-O': '其他非论证成分',
+  IS: '争议焦点', AS: '态度声明', SS: '总结性陈述', JG: '判决依据', JD: '裁判结果', 'Non-O': '其他非论证成分',
 }
 
 export const isProposition = e => ['SF', 'GF', 'SM', 'GM'].includes(e.code)
@@ -73,4 +73,21 @@ export function removeElement(snapshot, id, replacement) {
   }
   snapshot.elements = snapshot.elements.filter(e => e.id !== id)
   renumber(snapshot.elements)
+}
+
+export function propositionRoles(snapshot) {
+  const from = new Set(), to = new Set()
+  for (const r of snapshot.relations) {
+    if (r.kind === 'I') continue
+    if (r.kind === 'S' || r.kind === 'A') {
+      from.add(r.args[0].id)
+      to.add(r.args[1].id)
+    } else r.args.forEach(a => from.add(a.id))
+  }
+  const result = new Map()
+  for (const e of snapshot.elements.filter(isProposition)) {
+    if (to.has(e.id)) result.set(e.id,from.has(e.id) ? '子结论' : '结论')
+    else if (from.has(e.id)) result.set(e.id,'前提')
+  }
+  return result
 }

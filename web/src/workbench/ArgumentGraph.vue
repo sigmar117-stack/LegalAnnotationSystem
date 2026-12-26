@@ -27,10 +27,11 @@ function element(node) {
 }
 function term(node) {
   if (node.seq) return node.seq
+  if (node.seqs) return node.seqs.at(-1)
   return print((node.terms.find(r => r.id === selected) || node.terms[0]).tree)
 }
 function chosen(n) {
-  return selected && (element(n)?.id === selected || n.terms?.some(r => r.id === selected))
+  return selected && (element(n)?.id === selected || elements.some(e => e.id === selected && n.seqs?.includes('P'+e.seq)) || n.terms?.some(r => r.id === selected))
 }
 watch(() => selected, () => {
   const n = graph.value.nodes.find(chosen)
