@@ -6,6 +6,7 @@ import { BookOpen, CircleCheck, ClipboardList, FileText, GraduationCap, ListChec
 import { workKinds } from '../api/workspace.js'
 import { scopePath } from '../api/organization.js'
 import { pages, sections } from './navigation.js'
+import Overview from './Overview.vue'
 import ResourcePage from './ResourcePage.vue'
 import './organization.css'
 
@@ -82,11 +83,8 @@ async function manage() {
       <main class="org-main">
         <section v-if="page === 'overview'">
           <div class="titlebar"><h1>{{ org.name }}</h1><span class="muted">当前身份：{{ org.roles.join('、') || '成员' }}</span></div>
-          <div v-if="allowed.size > 1" class="box">
-            <h2 class="box-head"><LayoutDashboard />工作区</h2>
-            <RouterLink v-for="key in [...allowed].slice(1)" :key="key" class="resource-link"
-              :to="{ query: { org: org.id, page: key } }"><component :is="icons[key]" />{{ pages[key] }}</RouterLink>
-          </div>
+          <Overview v-if="allowed.size > 1" :key="org.roles.join()" :scope="scope" :actor="account.accountId"
+            :icons="icons" :allowed="allowed" @expired="emit('expired')" />
           <p v-else class="muted">已加入{{ group }}，等待分配身份。</p>
         </section>
         <Exports v-else-if="page === 'exports'" :scope="scope" @expired="emit('expired')" />

@@ -3,7 +3,7 @@ import { newId } from '../id.js'
 import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { RefreshCw, Search } from '@lucide/vue'
 import { request } from '../api/request.js'
-import { assignmentRow, formalList, taskRow } from '../api/formal.js'
+import { assignmentRow, formalList, localTime, taskRow } from '../api/formal.js'
 import { workKinds } from '../api/workspace.js'
 import DocumentForm from './DocumentForm.vue'
 import PublishForm from './PublishForm.vue'
@@ -33,11 +33,11 @@ async function done(message) {
   notice.value = message || { documents: '文书已入库。', exercises: '练习已发布。', tasks: '任务已创建。' }[page]
   await reload()
 }
-async function changeState(record) {
+async function changeState(record, publish = false) {
   const formal = page === 'tasks'
   const path = formal ? 'tasks/' + encodeURIComponent(record.taskId) + '/start'
-    : 'exercises/' + encodeURIComponent(record.exerciseId) + '/close'
-  if (!window.confirm((formal ? '确认启动' : '提前结束后将停止提交，确认结束') + '《' + record.name + '》？')) return
+    : 'exercises/' + encodeURIComponent(record.exerciseId) + (publish ? '/publish' : '/close')
+  if (!window.confirm((formal ? '确认启动' : publish ? '确认向已交卷学生公布答案' : '提前结束后将停止提交，确认结束') + '《' + record.name + '》？')) return
   busy.value = true
   try {
     await request(scope + '/' + path, 'POST', { requestId: newId() })
@@ -63,11 +63,12 @@ function display(item) {
   switch (page) {
     case 'members': return { title: item.name, detail: item.email, status: item.roles.join('、') }
     case 'exports': return { title: item.exportId, detail: item.format, status: item.status }
+    case 'answers': return { title:item.title, detail:item.kind, status:item.answerReady ? '已确认' : '待标注' }
     case 'guide': return { title: item.code, detail: item.name }
     case 'tasks': return taskRow(item)
-    case 'exercises': case 'statistics': return { title: item.name, detail: item.deadline, status: item.closedAt ? '已结束' : '进行中' }
+    case 'exercises': case 'statistics': return { title: item.name, detail: localTime(item.deadline), status: (item.closedAt || Date.parse(item.deadline) <= Date.now() ? '已结束' : '进行中') + (item.published ? ' · 已公布' : ' · 未公布') }
     case 'assignments': return assignmentRow(item)
-    case 'practice': case 'grades': return { title: item.title, detail: [item.exerciseName, item.deadline].filter(Boolean).join(' · '), status: item.status }
+    case 'practice': case 'grades': return { title: item.title, detail: [item.exerciseName, localTime(item.deadline)].filter(Boolean).join(' · '), status: item.status }
     default: return { title: item.title, detail: item.kind, status: item.status }
   }
 }
@@ -105,11 +106,11 @@ onMounted(reload)
   </div>
   <p v-if="notice" role="status">{{ notice }}</p>
   <template v-if="formOpen">
-    <DocumentForm v-if="page === 'documents'" :scope="scope" :item="item" @expired="emit('expired')" @close="formOpen = false" @done="done" />
+    <DocumentForm :manager="!!create" v-if="page === 'documents'" :scope="scope" :item="item" @expired="emit('expired')" @close="formOpen = false" @done="done" />
     <TaskDetails v-else-if="page === 'tasks' && item" :scope="scope" :task="item" @expired="emit('expired')" @close="formOpen = false" @done="done" />
     <ResultsPanel v-else-if="['grades','statistics'].includes(page)" :scope="scope" :item="item" :teacher="page === 'statistics'"
       @expired="emit('expired')" @close="formOpen = false" />
-    <PublishForm v-else :scope="scope" :formal="page === 'tasks'" @expired="emit('expired')" @close="formOpen = false" @done="done" />
+    <PublishForm v-else :item="item" :scope="scope" :formal="page === 'tasks'" @expired="emit('expired')" @close="formOpen = false" @done="done" />
   </template>
   <div v-show="!formOpen">
     <label class="resource-search"><Search /><input v-model="term" type="search" :placeholder="'搜索' + pages[page]" /></label>
@@ -121,12 +122,12 @@ onMounted(reload)
       <div v-for="row in filtered" :key="row.item" class="resource-line">
         <div>
           <RouterLink v-if="work" class="link" :to="{ query: { ...$route.query, work: row.item[work.key] } }"><strong>{{ row.title }}</strong></RouterLink>
-          <button v-else-if="['documents','grades','statistics','tasks'].includes(page)" class="link" @click="open(row.item)"><strong>{{ row.title }}</strong></button>
+          <button v-else-if="['documents','grades','statistics','tasks','exercises'].includes(page)" class="link" @click="open(row.item)"><strong>{{ row.title }}</strong></button>
           <strong v-else>{{ row.title }}</strong><p class="muted">{{ row.detail }}</p></div>
         <small class="muted">{{ row.status }}</small>
         <button v-if="page === 'tasks' && row.item.stage === 'DRAFT' && roles.some(r => ['最高管理', '管理员'].includes(r))" class="btn" :disabled="busy" @click="changeState(row.item)">启动任务</button>
         <button v-if="page === 'exercises' && !row.item.closedAt" class="btn" :disabled="busy" @click="changeState(row.item)">提前结束</button>
-        <a v-if="page === 'exports'" class="link" :href="'/api/' + scope + '/exports/' + encodeURIComponent(row.item.exportId) + '/file'">下载</a>
+        <button v-if="page === 'exercises' && !row.item.published" class="btn" :disabled="busy" @click="changeState(row.item,true)">公布答案</button>
       </div>
     </div>
   </div>

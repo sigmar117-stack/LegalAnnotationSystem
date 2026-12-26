@@ -2,9 +2,9 @@
 import { onMounted, reactive, ref } from 'vue'
 import { newId } from '../id.js'
 import { request } from '../api/request.js'
-import { publication } from './publish.js'
+import { publication, localInput } from './publish.js'
 
-const { scope, formal } = defineProps({ scope: String, formal: Boolean })
+const { scope, formal, item:exercise } = defineProps({ scope: String, formal: Boolean, item:Object })
 const emit = defineEmits(['done', 'close', 'expired'])
 const form = reactive({ name: '', deadline: '', arbiterIds: [], autoPublish: false, items: [] })
 const members = ref([])
@@ -23,23 +23,36 @@ onMounted(() => run(async () => {
   const [docs, users] = await Promise.all([
     request(scope + '/documents'), formal ? request(scope + '/members') : [],
   ])
-  form.items = docs.map(d => ({ ...d, checked: false, dueAt: '', annotatorIds: [] }))
+  const selected = new Set()
+  if (exercise) {
+    form.name = exercise.name
+    form.deadline = localInput(exercise.deadline)
+    form.autoPublish = exercise.autoPublish
+    for (const e of exercise.items) {
+      selected.add(e.revisionId)
+      if (!docs.some(d => d.revisionId === e.revisionId)) docs.push(e)
+    }
+  }
+  form.items = docs.map(d => ({ ...d, checked:selected.has(d.revisionId), dueAt: '', annotatorIds: [] }))
   members.value = users
 }))
 function send() {
   run(async () => {
-    await request(scope + (formal ? '/tasks' : '/exercises'), 'POST', { ...publication(form, formal), requestId: newId() })
-    emit('done')
+    const path = formal ? '/tasks' : exercise ? '/exercises/' + encodeURIComponent(exercise.exerciseId) : '/exercises'
+    await request(scope + path, exercise ? 'PUT' : 'POST', {
+      ...publication(form, formal), requestId: newId(), expectedRev:exercise?.revision,
+    })
+    emit('done',exercise ? '练习已修改。' : '')
   })
 }
 </script>
 
 <template>
   <form class="box org-form" @submit.prevent="send">
-    <div class="box-head row"><strong>{{ formal ? '新建标注任务' : '布置练习' }}</strong>
+    <div class="box-head row"><strong>{{ formal ? '新建标注任务' : exercise ? '修改练习' : '布置练习' }}</strong>
       <button type="button" class="link" :disabled="busy" @click="$emit('close')">取消</button>
     </div>
-    <fieldset :disabled="busy">
+    <fieldset :disabled="busy || !!exercise?.closedAt">
       <div class="fields">
         <label>名称<input v-model="form.name" required></label>
         <label>统一截止时间<input v-model="form.deadline" type="datetime-local" required></label>
@@ -70,7 +83,7 @@ function send() {
         </div>
       </section>
       <p v-if="error" role="alert">{{ error }}</p>
-      <button class="btn primary" :disabled="busy || !form.items.length">{{ formal ? '创建任务' : '发布练习' }}</button>
+      <button class="btn primary" :disabled="busy || !form.items.length">{{ formal ? '创建任务' : exercise ? '保存修改' : '发布练习' }}</button>
     </fieldset>
   </form>
 </template>
