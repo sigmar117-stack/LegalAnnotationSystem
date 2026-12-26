@@ -63,6 +63,13 @@ async function teaching() {
   const key=published.items[0].exerciseItemId
   const work=c+'workspaces/exercise/'+key
   const item=c+'exercise-items/'+key
+  const trial=await teacher(work)
+  assert.deepEqual(trial.snapshot.elements,[])
+  assert.equal((await teacher(c+'exercise-items'))[0].submitted,false)
+  await teacher(work+'/draft',{expectedRev:0,snapshot:{...trial.snapshot,...base,relations:[]},layout:{},requestId:uid()},'PUT')
+  await teacher(item+'/submissions',{draftRev:1,requestId:uid()})
+  assert.equal((await teacher(c+'exercise-items'))[0].submitted,true)
+  assert.equal((await teacher(c+answer)).snapshot.relations.length,1)
   const s=await student(work)
   assert.deepEqual(s.snapshot.elements,[])
   const save={expectedRev:0,snapshot:{...s.snapshot,...base},layout:{},requestId:uid()}
@@ -75,6 +82,7 @@ async function teaching() {
   assert.equal((await student(item+'/submissions',{...submit,requestId:uid()})).attemptNo,2)
   assert.equal((await student(item+'/feedback')).answer,undefined)
   await teacher(ex+'/publish',{requestId:uid()})
+  await teacher(item+'/feedback',null,'GET',403)
   assert.equal((await second(item+'/feedback')).answer,undefined)
   assert.equal((await student(item+'/feedback')).similarity,100)
   await teacher(c+answer+'/draft',{expectedRev:1,snapshot:{...a,relations:[]},layout:{},requestId:uid()},'PUT')

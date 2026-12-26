@@ -12,7 +12,9 @@ test('兼任身份按团体隔离，管理员不会自动获得标注和裁定�
   const b = sections('formal', ['标注员'])
   assert.deepEqual(Object.values(b).flat(), ['overview', 'assignments'])
   assert.equal(sections('teaching', ['学生']).班级管理, undefined)
-  assert.ok(sections('teaching', ['老师']).班级管理.includes('answers'))
+  const teacher = sections('teaching', ['老师'])
+  assert.ok(teacher.班级管理.includes('answers'))
+  assert.deepEqual(teacher.试做, ['practice'])
 })
 
 test('两个域分别建组织，入团申请与直接入班使用各自的接口', async t => {

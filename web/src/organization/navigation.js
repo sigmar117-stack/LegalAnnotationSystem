@@ -14,7 +14,10 @@ export function sections(system, roles) {
     if (roles.includes('标注员')) groups.标注区 = ['assignments']
     if (roles.includes('裁定员')) groups.裁定区 = ['reviews', 'finals']
   } else {
-    if (roles.includes('老师')) groups.班级管理 = teacher
+    if (roles.includes('老师')) {
+      groups.班级管理 = teacher
+      groups.试做 = ['practice']
+    }
     if (roles.includes('学生')) groups.学生区 = ['documents', 'practice', 'grades']
   }
   return groups

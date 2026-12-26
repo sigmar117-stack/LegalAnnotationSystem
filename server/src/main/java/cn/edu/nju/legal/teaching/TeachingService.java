@@ -202,7 +202,7 @@ public class TeachingService {
     }
 
     public List<Map<String,Object>> practice(Context c) {
-        enter(c,"STUDENT");
+        enter(c,null);
         var rows=new ArrayList<Map<String,Object>>();
         for (Exercise e:list(c,null)) for (Item item:e.items) {
             var a=latest(c,"exercise",item.exerciseItemId,c.user);
@@ -225,7 +225,7 @@ public class TeachingService {
             return new Work(id,id,!"ACTIVE".equals(rows.get(0)));
         }
         if (!"exercise".equals(kind)) throw ApiException.notFound("没有此类工作台");
-        enter(c,"STUDENT");
+        enter(c,null);
         return db.query("""
             SELECT i.revision_id,e.deadline,e.closed_at FROM exercise_item i JOIN exercise e ON e.id=i.exercise_id
             WHERE e.class_id=? AND i.id=? AND i.active=1
@@ -303,6 +303,7 @@ public class TeachingService {
     }
 
     public Map<String,Object> feedback(Context c,String id) {
+        classes.require(c.group,c.user,"STUDENT");
         Work work=requireWork(c,"exercise",id);
         String exercise=db.queryForObject("SELECT exercise_id FROM exercise_item WHERE id=?",String.class,id);
         Exercise e=one(c,exercise);

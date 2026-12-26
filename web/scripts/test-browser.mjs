@@ -25,6 +25,9 @@ const nav=(page,name)=>page.locator('.org-nav').getByRole('link',{name,exact:tru
 const click=(page,name)=>page.getByRole('button',{name,exact:true}).first().click()
 try {
   const teacher = await login('teacher','teaching')
+  assert.equal(await teacher.locator('.org-nav').getByText('我的成绩').count(),0)
+  await nav(teacher,'我的练习')
+  await teacher.getByText(/已提交 · 第/).first().waitFor()
   await nav(teacher,'班级统计')
   await teacher.locator('.resource-line button').first().click()
   await teacher.getByText(/平均相似率/).waitFor()
