@@ -1,6 +1,7 @@
 package cn.edu.nju.legal.exchange;
 
 import cn.edu.nju.legal.formal.FormalTaskController;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -9,6 +10,7 @@ import static cn.edu.nju.legal.exchange.ExchangeData.*;
 import cn.edu.nju.legal.formal.FormalTaskController.Success;
 
 @RestController
+@Profile("formal-annotation")
 @RequestMapping("/api/formal/teams/{teamId}")
 public final class ExchangeController {
     private final ExchangeService service;

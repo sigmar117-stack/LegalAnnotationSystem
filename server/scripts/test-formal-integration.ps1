@@ -2,7 +2,8 @@ param(
     [string]$MysqlHome = 'C:/Program Files/MySQL/MySQL Server 8.0',
     [string]$DependencyClasspath = '',
     [string]$MavenRepository = '',
-    [string]$ReportPath = ''
+    [string]$ReportPath = '',
+    [switch]$PlatformOnly
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
@@ -25,30 +26,32 @@ try {
     }
     & node (Join-Path $repo 'server/test-support/formal/verify-contract.mjs') | ForEach-Object { Write-Host $_ }
     if ($LASTEXITCODE -ne 0) { throw 'Formal API contract verification failed' }
-    if (!$DependencyClasspath) {
-        $classpathFile = Join-Path $testDir 'classpath.txt'
-        $mavenArgs = @('-q','-B','-f',(Join-Path $repo 'server/test-support/formal/pom.xml'),
-            'org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath', "-Dmdep.outputFile=$classpathFile")
-        if ($MavenRepository) { $mavenArgs += "-Dmaven.repo.local=$MavenRepository" }
-        & mvn @mavenArgs
-        if ($LASTEXITCODE -ne 0) { throw 'Unable to resolve formal test dependencies' }
-        $DependencyClasspath = (Get-Content -Raw -LiteralPath $classpathFile).Trim()
+    if (!$PlatformOnly) {
+        if (!$DependencyClasspath) {
+            $classpathFile = Join-Path $testDir 'classpath.txt'
+            $mavenArgs = @('-q','-B','-f',(Join-Path $repo 'server/test-support/formal/pom.xml'),
+                'org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath', "-Dmdep.outputFile=$classpathFile")
+            if ($MavenRepository) { $mavenArgs += "-Dmaven.repo.local=$MavenRepository" }
+            & mvn @mavenArgs
+            if ($LASTEXITCODE -ne 0) { throw 'Unable to resolve formal test dependencies' }
+            $DependencyClasspath = (Get-Content -Raw -LiteralPath $classpathFile).Trim()
+        }
+
+        & (Join-Path $PSScriptRoot 'test-formal-stage1.ps1') -DependencyClasspath $DependencyClasspath 2>&1 | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -ne 0) { throw 'Existing formal regression failed' }
+
+        $classes = Join-Path $testDir 'classes'
+        [void][IO.Directory]::CreateDirectory($classes)
+        $source = Join-Path $repo 'server/src/main/java/cn/edu/nju/legal'
+        $sources = @(Get-ChildItem -LiteralPath (Join-Path $source 'formal'),(Join-Path $source 'exchange') -Filter '*.java' -File | ForEach-Object FullName)
+        $tests = @(Get-ChildItem -LiteralPath (Join-Path $repo 'server/src/test/java/cn/edu/nju/legal/formal') -Filter '*.java' -File | ForEach-Object FullName)
+        $tests += Join-Path $repo 'server/test-support/formal/FormalMysqlIntegrationCheck.java'
+        $tests += Join-Path $repo 'server/test-support/formal/FormalArchiveCapacityCheck.java'
+        & (Join-Path $jdk 'javac.exe') -encoding UTF-8 -cp $DependencyClasspath -d $classes @sources @tests
+        if ($LASTEXITCODE -ne 0) { throw 'MySQL integration test compilation failed' }
+        & (Join-Path $jdk 'java.exe') -cp "$classes;$DependencyClasspath" cn.edu.nju.legal.exchange.FormalArchiveCapacityCheck 2>&1 | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -ne 0) { throw 'Archive capacity check failed' }
     }
-
-    & (Join-Path $PSScriptRoot 'test-formal-stage1.ps1') -DependencyClasspath $DependencyClasspath 2>&1 | ForEach-Object { Write-Host $_ }
-    if ($LASTEXITCODE -ne 0) { throw 'Existing formal regression failed' }
-
-    $classes = Join-Path $testDir 'classes'
-    [void][IO.Directory]::CreateDirectory($classes)
-    $source = Join-Path $repo 'server/src/main/java/cn/edu/nju/legal'
-    $sources = @(Get-ChildItem -LiteralPath (Join-Path $source 'formal'),(Join-Path $source 'exchange') -Filter '*.java' -File | ForEach-Object FullName)
-    $tests = @(Get-ChildItem -LiteralPath (Join-Path $repo 'server/src/test/java/cn/edu/nju/legal/formal') -Filter '*.java' -File | ForEach-Object FullName)
-    $tests += Join-Path $repo 'server/test-support/formal/FormalMysqlIntegrationCheck.java'
-    $tests += Join-Path $repo 'server/test-support/formal/FormalArchiveCapacityCheck.java'
-    & (Join-Path $jdk 'javac.exe') -encoding UTF-8 -cp $DependencyClasspath -d $classes @sources @tests
-    if ($LASTEXITCODE -ne 0) { throw 'MySQL integration test compilation failed' }
-    & (Join-Path $jdk 'java.exe') -cp "$classes;$DependencyClasspath" cn.edu.nju.legal.exchange.FormalArchiveCapacityCheck 2>&1 | ForEach-Object { Write-Host $_ }
-    if ($LASTEXITCODE -ne 0) { throw 'Archive capacity check failed' }
 
     # Initialize a separate data directory; never connect to or modify the installed service.
     $data = Join-Path $testDir 'data'
@@ -81,9 +84,46 @@ try {
         if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 20 }
         throw 'Temporary MySQL failed to start'
     }
-    & (Join-Path $jdk 'java.exe') -cp "$classes;$DependencyClasspath" cn.edu.nju.legal.formal.FormalMysqlIntegrationCheck $port $data $repo 2>&1 | ForEach-Object { Write-Host $_ }
-    if ($LASTEXITCODE -ne 0) { throw 'Real MySQL integration check failed' }
-    Write-Output 'PASS: formal regression and real MySQL integration checks'
+    if ($PlatformOnly) {
+        $connection = @('--no-defaults', '--protocol=tcp', '--host=127.0.0.1', "--port=$port", '--user=root', '--default-character-set=utf8mb4')
+        $fixtures = @(
+            @{ Database = 'platform_test'; Variable = 'LEGAL_TEST_DB_URL'; Scripts = @('01-platform.sql') },
+            @{ Database = 'formal_platform_test'; Variable = 'LEGAL_FORMAL_TEST_DB_URL'; Scripts = @('01-platform.sql','03-formal.sql') }
+        )
+        $savedEnvironment = @{}
+        foreach ($name in 'LEGAL_TEST_DB_URL','LEGAL_FORMAL_TEST_DB_URL','LEGAL_TEST_DB_USERNAME','LEGAL_TEST_DB_PASSWORD') {
+            $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+        }
+        try {
+            $env:LEGAL_TEST_DB_USERNAME = 'root'
+            $env:LEGAL_TEST_DB_PASSWORD = ''
+            foreach ($fixture in $fixtures) {
+                $database = $fixture.Database
+                & $mysqlClient @connection -e "CREATE DATABASE $database CHARACTER SET utf8mb4 COLLATE utf8mb4_bin"
+                if ($LASTEXITCODE -ne 0) { throw "Cannot create $database" }
+                foreach ($file in $fixture.Scripts) {
+                    Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $repo "server/sql/$file") |
+                        & $mysqlClient @connection "--database=$database"
+                    if ($LASTEXITCODE -ne 0) { throw "Cannot apply $file to $database" }
+                }
+                [Environment]::SetEnvironmentVariable($fixture.Variable,
+                    "jdbc:mysql://127.0.0.1:${port}/${database}?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true", 'Process')
+            }
+            $mavenArgs = @('-B','-ntp','-f',(Join-Path $repo 'server/pom.xml'),'test')
+            if ($MavenRepository) { $mavenArgs += "-Dmaven.repo.local=$MavenRepository" }
+            & mvn @mavenArgs 2>&1 | ForEach-Object { Write-Host $_ }
+            if ($LASTEXITCODE -ne 0) { throw 'Platform and formal integration tests failed' }
+            Write-Output 'PASS: platform and formal handoff acceptance on real MySQL'
+        } finally {
+            foreach ($name in $savedEnvironment.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name], 'Process')
+            }
+        }
+    } else {
+        & (Join-Path $jdk 'java.exe') -cp "$classes;$DependencyClasspath" cn.edu.nju.legal.formal.FormalMysqlIntegrationCheck $port $data $repo 2>&1 | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -ne 0) { throw 'Real MySQL integration check failed' }
+        Write-Output 'PASS: formal regression and real MySQL integration checks'
+    }
 } finally {
     if ($null -ne $mysqlProcess) {
         # Recheck ownership before shutdown, also when readiness failed or the Windows launcher exited.

@@ -18,6 +18,10 @@ public class AuditService {
         record(actorId, orgType, orgId, objectId, action, "SUCCESS");
     }
 
+    public void success(String actorId, String orgType, String orgId, String objectId, String action, Instant at) {
+        mapper.insert(new AuditMapper.AuditRow(actorId, orgType, orgId, objectId, action, "SUCCESS", at));
+    }
+
     public void record(String actorId, String orgType, String orgId, String objectId, String action, String result) {
         Instant now = Instant.now(clock);
         mapper.insert(new AuditMapper.AuditRow(actorId, orgType, orgId, objectId, action, result, now));

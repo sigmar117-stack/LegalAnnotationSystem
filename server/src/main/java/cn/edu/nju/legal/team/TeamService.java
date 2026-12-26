@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,11 +67,11 @@ public class TeamService {
     private final AuditService audit;
     private final Clock clock;
 
-    public TeamService(TeamMapper mapper, TeamOrganizationDirectory directory, MemberHandoffGuard handoff,
+    public TeamService(TeamMapper mapper, TeamOrganizationDirectory directory, ObjectProvider<MemberHandoffGuard> handoff,
                        AuditService audit, Clock clock) {
         this.mapper = mapper;
         this.directory = directory;
-        this.handoff = handoff;
+        this.handoff = handoff.getIfAvailable(DefaultMemberHandoffGuard::new);
         this.audit = audit;
         this.clock = clock;
     }
