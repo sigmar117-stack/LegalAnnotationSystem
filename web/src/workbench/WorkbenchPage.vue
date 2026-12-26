@@ -24,6 +24,7 @@ const conflict = ref(false)
 const incoming = ref(null)
 const compared = ref()
 const receipt = ref('')
+const evaluation = ref(null)
 const version = ref(0)
 let serial = 0
 let timer
@@ -107,6 +108,7 @@ async function submit() {
     if ((dirty.value || (personal && !savedInPhase)) && !await save(true)) return
     issues.value = []
     const result = await api.submit(doc.value)
+    evaluation.value = result.evaluation
     receipt.value = personal ? receiptText(result) : result.attemptNo ? '已提交第 ' + result.attemptNo + ' 版' : work.action + '成功'
     error.value = ''
     emit('submitted')
@@ -138,6 +140,7 @@ onUnmounted(() => {
       <RouterLink class="link" :to="{ query: { org: $route.query.org, page: $route.query.page } }"><ArrowLeft />返回列表</RouterLink>
       <template v-if="doc">
         <h1>{{ documentTitle || doc.title }}</h1>
+        <span v-if="work.kind === 'retry'" class="phase">补练 · 不计入排名</span>
         <span v-if="personal" class="phase">{{ phases[doc.phase] }}阶段</span>
         <small class="muted">{{ receipt || (conflict ? '版本冲突' : busy ? '保存中…' : dirty ? '未保存' : writable ? '已保存' : '只读') }} · r{{ doc.draftRev }}</small>
         <template v-if="personal && writable">
@@ -149,6 +152,10 @@ onUnmounted(() => {
         <button v-if="personal && !writable" class="btn" :disabled="busy" @click="read(false)">刷新进度</button>
       </template>
     </div>
+    <section v-if="evaluation" class="phase-note" role="status">
+      <strong>补练相似率 {{ evaluation.similarity }}%</strong>
+      <p v-for="tip in evaluation.feedback" :key="tip">{{ tip }}</p>
+    </section>
     <p v-if="imported" role="status">已导入 {{ imported.elementCount }} 个要素、{{ imported.importedRelationCount }} 条关系。</p>
     <p v-if="doc?.returnReason && !receipt" class="phase-note">退回原因 · {{ doc.returnReason }}</p>
     <div v-if="error" role="alert">{{ error }}

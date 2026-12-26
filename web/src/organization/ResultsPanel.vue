@@ -41,9 +41,15 @@ onMounted(async () => {
       <div v-else class="wb-hint">
         <div class="row">
           <strong>{{ data.similarity == null ? '待评分' : '相似率 ' + data.similarity + '%' }}</strong>
-          <select v-model="tab" aria-label="切换作答"><option value="answer">标准答案</option><option value="submission">我的作答</option></select>
+          <select v-model="tab" aria-label="切换作答">
+            <option value="answer">标准答案</option><option value="submission">我的作答</option>
+            <option v-if="data.retry" value="retry">最近补练</option>
+          </select>
+          <RouterLink class="btn" :to="{ query: { ...$route.query, work: item.exerciseItemId } }">独立补练</RouterLink>
         </div>
-        <Editor :key="tab" :doc="data[tab]" :editable="false" />
+        <p v-if="data.retry">第 {{ data.retry.attemptNo }} 次补练 · 相似率 {{ data.retry.evaluation.similarity }}%　正式成绩保持不变</p>
+        <p v-for="tip in (tab === 'retry' ? data.retry.evaluation.feedback : data.feedback)" :key="tip">{{ tip }}</p>
+        <Editor :key="tab" :doc="tab === 'retry' ? data.retry.submission : data[tab]" :editable="false" />
       </div>
     </template>
   </section>

@@ -25,7 +25,7 @@ const menus = computed(() => sections(system, org.roles))
 const allowed = computed(() => new Set(Object.values(menus.value).flat()))
 const page = computed(() => allowed.value.has(route.query.page) ? route.query.page : 'overview')
 const review = computed(() => ['reviews','finals'].includes(page.value))
-const work = computed(() => workKinds[page.value])
+const work = computed(() => page.value === 'grades' ? workKinds.retry : workKinds[page.value])
 const editing = computed(() => (review.value || work.value) && typeof route.query.work === 'string' && route.query.work)
 const resources = ref()
 let scroll = 0

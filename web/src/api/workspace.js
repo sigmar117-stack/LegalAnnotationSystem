@@ -6,6 +6,7 @@ export const workKinds = {
   assignments: { kind: 'annotation', key: 'assignmentId', action: '提交标注' },
   reviews: { kind: 'review', key: 'taskItemId', action: '确认定稿' },
   answers: { kind: 'answer', key: 'revisionId', action: '确认答案' },
+  retry: { kind: 'retry', key: 'exerciseItemId', action: '提交补练' },
   practice: { kind: 'exercise', key: 'exerciseItemId', action: '提交作答' },
 }
 
@@ -16,6 +17,7 @@ export function workspace(scope, kind, workId) {
     annotation: 'assignments/' + id + '/submissions',
     review: 'task-items/' + id + '/final',
     answer: 'revisions/' + id + '/answers',
+    retry: 'exercise-items/' + id + '/retries',
     exercise: 'exercise-items/' + id + '/submissions',
   }[kind]
   const personal = kind === 'annotation'

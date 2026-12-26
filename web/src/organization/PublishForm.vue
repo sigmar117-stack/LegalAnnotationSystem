@@ -52,7 +52,7 @@ function send() {
     <div class="box-head row"><strong>{{ formal ? '新建标注任务' : exercise ? '修改练习' : '布置练习' }}</strong>
       <button type="button" class="link" :disabled="busy" @click="$emit('close')">取消</button>
     </div>
-    <fieldset :disabled="busy || !!exercise?.closedAt">
+    <fieldset :disabled="busy || !!exercise?.closedAt || !!exercise?.published">
       <div class="fields">
         <label>名称<input v-model="form.name" required></label>
         <label>统一截止时间<input v-model="form.deadline" type="datetime-local" required></label>

@@ -21,7 +21,7 @@ async function load() {
     finals: async () => (await formalList(scope,'finals')).length + ' 篇',
     members: async () => scope.startsWith('formal/') ? (await request(scope + '/join-requests?status=PENDING')).length + ' 人待审核'
       : (await request(scope + '/members')).length + ' 人',
-    exercises: async () => count(await request(scope + '/exercises'), e => !e.closedAt && Date.parse(e.deadline) > Date.now()) + ' 项进行中',
+    exercises: async () => count(await request(scope + '/exercises'), e => !e.published && !e.closedAt && Date.parse(e.deadline) > Date.now()) + ' 项进行中',
     practice: async () => count(await request(scope + '/exercise-items'), i => !i.submitted && !i.closed) + ' 篇待交',
   }
   await Promise.all([...allowed].filter(k => metrics[k]).map(async k => {
