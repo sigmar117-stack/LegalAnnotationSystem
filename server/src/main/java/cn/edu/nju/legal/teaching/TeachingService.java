@@ -1,0 +1,360 @@
+package cn.edu.nju.legal.teaching;
+
+import static cn.edu.nju.legal.formal.FormalWorkspace.*;
+import cn.edu.nju.legal.annotation.*;
+import cn.edu.nju.legal.common.*;
+import cn.edu.nju.legal.document.DocumentService;
+import cn.edu.nju.legal.formal.FormalProblem;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.*;
+import java.util.function.Supplier;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(isolation=Isolation.READ_COMMITTED)
+public class TeachingService {
+    private final JdbcTemplate db;
+    private final ClassDirectory classes;
+    private final DocumentService documents;
+    private final AuditService audit;
+    private final Clock clock;
+    private final ObjectMapper json;
+
+    public TeachingService(JdbcTemplate db, ClassDirectory classes, DocumentService documents,
+                           AuditService audit, Clock clock, ObjectMapper json) {
+        this.db=db; this.classes=classes; this.documents=documents;
+        this.audit=audit; this.clock=clock; this.json=json;
+    }
+
+    public record Context(String group,String user) {}
+    public record ItemInput(String revisionId) {}
+    public record Configuration(String name,Instant deadline,boolean autoPublish,List<ItemInput> items,
+                                Integer expectedRev,String requestId) {}
+    public record Save(long expectedRev,Snapshot snapshot,Map<String,Object> layout,String requestId) {}
+    public record Submit(long draftRev,String requestId) {}
+    public record Command(String requestId) {}
+    public record Item(String exerciseItemId,String revisionId,String title,String answerId) {}
+    public record Exercise(String exerciseId,String name,Instant deadline,boolean autoPublish,Instant closedAt,
+                           boolean published,int revision,List<Item> items) {
+        boolean closed(Instant now) { return closedAt!=null || !now.isBefore(deadline); }
+    }
+    private record Work(String id, String revisionId, boolean closed) {}
+    private record Draft(long rev,Snapshot snapshot,Map<?,?> layout) {}
+    private record Attempt(String id,int number,Snapshot snapshot) {}
+    private record Score(String accountId,String name,BigDecimal similarity) {}
+
+    private String encode(Object obj) {
+        try { return json.writeValueAsString(obj); }
+        catch (JsonProcessingException e) { throw new IllegalStateException(e); }
+    }
+    private <T> T decode(String value,Class<T> type) {
+        try { return json.readValue(value,type); }
+        catch (JsonProcessingException e) { throw new IllegalStateException(e); }
+    }
+
+    // 在同一班级内按请求号保存首次回执，重试不增加提交次数。
+    private Object write(Context c,String action,String id,String key,Object input,Supplier<Object> work) {
+        if (key==null || key.isBlank() || key.length()>128) throw ApiException.invalid("缺少有效请求编号");
+        String digest=Ids.sha256Hex(encode(List.of(action,id,input)));
+        var receipts=db.query("SELECT fingerprint,response FROM teaching_receipt WHERE class_id=? AND user_id=? AND request_id=?",
+            (r,i)->{
+                if (!r.getString(1).equals(digest)) throw ApiException.conflict("REQUEST_CONFLICT","该请求编号已用于其他操作");
+                return decode(r.getString(2),Object.class);
+            },c.group,c.user,key);
+        if (!receipts.isEmpty()) return receipts.get(0);
+        Object result=work.get();
+        db.update("INSERT INTO teaching_receipt VALUES(?,?,?,?,?)",c.group,c.user,key,digest,encode(result));
+        audit.success(c.user,"CLASS",c.group,id,action);
+        return result;
+    }
+
+    private void enter(Context c,String role) {
+        classes.require(c.group,c.user,role);
+        db.queryForObject("SELECT id FROM course_class WHERE id=? FOR UPDATE",String.class,c.group);
+        var due=db.query("""
+            SELECT id FROM exercise WHERE class_id=? AND auto_publish=1 AND published_at IS NULL
+            AND (deadline<=? OR closed_at IS NOT NULL)
+            """,(r,i)->r.getString(1),c.group,Timestamp.from(clock.instant()));
+        for (String id:due) publish(c,id,false);
+    }
+
+    private List<Item> items(String id) {
+        return db.query("""
+            SELECT i.id,i.revision_id,d.title,i.answer_id FROM exercise_item i
+            JOIN document_revision r ON r.id=i.revision_id JOIN document d ON d.id=r.document_id
+            WHERE i.exercise_id=? AND i.active=1 ORDER BY d.title,i.id
+            """,(r,i)->new Item(r.getString(1),r.getString(2),r.getString(3),r.getString(4)),id);
+    }
+
+    private List<Exercise> list(Context c,String id) {
+        return db.query("""
+            SELECT id,name,deadline,auto_publish,closed_at,published_at,revision FROM exercise
+            WHERE class_id=? AND (? IS NULL OR id=?) ORDER BY created_at DESC,id
+            """,(r,i)->{
+                Timestamp closed=r.getTimestamp(5);
+                return new Exercise(r.getString(1),r.getString(2),r.getTimestamp(3).toInstant(),r.getBoolean(4),
+                    closed==null?null:closed.toInstant(),r.getTimestamp(6)!=null,r.getInt(7),items(r.getString(1)));
+            },c.group,id,id);
+    }
+
+    private Exercise one(Context c,String id) {
+        return list(c,id).stream().findFirst().orElseThrow(() -> ApiException.notFound("练习不存在"));
+    }
+    public List<Exercise> exercises(Context c) {
+        enter(c,"TEACHER");
+        return list(c,null);
+    }
+
+    public Object configure(Context c,String id,Configuration input) {
+        enter(c,"TEACHER");
+        return write(c,id==null?"CREATE_EXERCISE":"UPDATE_EXERCISE",id==null?c.group:id,input.requestId,input,()->{
+            if (input.name==null || input.name.isBlank() || input.name.length()>200 || input.deadline==null
+                    || !input.deadline.isAfter(clock.instant()) || input.items==null || input.items.isEmpty())
+                throw ApiException.invalid("请填写名称、未来的截止时间并选择文书");
+            String target=id==null?Ids.newId():id;
+            Set<String> previous=new HashSet<>();
+            if (id==null) {
+                db.update("""
+                    INSERT INTO exercise(id,class_id,name,deadline,auto_publish,revision,created_at)
+                    VALUES(?,?,?,?,?,1,UTC_TIMESTAMP(6))
+                    """,target,c.group,input.name,Timestamp.from(input.deadline),input.autoPublish);
+            } else {
+                Exercise old=one(c,id);
+                if (old.revision!=Objects.requireNonNullElse(input.expectedRev,-1))
+                    throw ApiException.conflict("VERSION_CONFLICT","练习已修改，请刷新后重试");
+                if (old.closedAt!=null || old.published) throw ApiException.conflict("INVALID_STATE","已手动结束或公布答案的练习不能修改");
+                old.items.forEach(i -> previous.add(i.revisionId));
+                db.update("UPDATE exercise SET name=?,deadline=?,auto_publish=?,revision=revision+1 WHERE id=?",
+                    input.name,Timestamp.from(input.deadline),input.autoPublish,id);
+                db.update("UPDATE exercise_item SET active=0 WHERE exercise_id=?",id);
+            }
+            Set<String> used=new HashSet<>();
+            for (ItemInput item:input.items) {
+                if (item==null || item.revisionId==null || !used.add(item.revisionId)) throw ApiException.invalid("篇目无效或重复");
+                if (!previous.contains(item.revisionId)) {
+                    var rows=db.query("""
+                        SELECT d.id FROM document d JOIN document_revision r ON r.document_id=d.id
+                        WHERE d.org_type='CLASS' AND d.org_id=? AND d.status='ACTIVE' AND r.id=? AND r.confirmed=1 FOR SHARE
+                        """,(r,i)->r.getString(1),c.group,item.revisionId);
+                    if (rows.isEmpty()) throw ApiException.invalid("只能选择班内可用文书");
+                }
+                db.update("""
+                    INSERT INTO exercise_item(id,exercise_id,revision_id,active) VALUES(?,?,?,1)
+                    ON DUPLICATE KEY UPDATE active=1
+                    """,Ids.newId(),target,item.revisionId);
+            }
+            return one(c,target);
+        });
+    }
+
+    public Object command(Context c,String id,Command input,boolean release) {
+        enter(c,"TEACHER");
+        return write(c,release?"PUBLISH":"CLOSE",id,input.requestId,input,()->{
+            Exercise exercise=one(c,id);
+            if (!release && exercise.closedAt==null)
+                db.update("UPDATE exercise SET closed_at=?,revision=revision+1 WHERE id=?",Timestamp.from(clock.instant()),id);
+            if (!exercise.published && (release || exercise.autoPublish)) publish(c,id,release);
+            return one(c,id);
+        });
+    }
+
+    // 仅在全卷有答案时公布，每篇绑定当时的确切答案版本。
+    private void publish(Context c,String id,boolean manual) {
+        Map<String,String> frozen=new LinkedHashMap<>();
+        for (Item item:items(id)) {
+            Attempt answer=latest(c,"answer",item.revisionId,null);
+            if (answer==null) {
+                if (manual) throw ApiException.invalid("请先确认《"+item.title+"》的标准答案");
+                return;
+            }
+            frozen.put(item.exerciseItemId,answer.id);
+        }
+        frozen.forEach((item,answer)->db.update("UPDATE exercise_item SET answer_id=? WHERE id=?",answer,item));
+        db.update("UPDATE exercise SET published_at=?,revision=revision+1 WHERE id=?",Timestamp.from(clock.instant()),id);
+    }
+
+    private Attempt latest(Context c,String kind,String work,String user) {
+        return db.query("""
+            SELECT id,attempt_no,snapshot FROM teaching_submission
+            WHERE class_id=? AND kind=? AND work_id=? AND (? IS NULL OR user_id=?)
+            ORDER BY attempt_no DESC LIMIT 1
+            """,(r,i)->new Attempt(r.getString(1),r.getInt(2),decode(r.getString(3),Snapshot.class)),
+            c.group,kind,work,user,user).stream().findFirst().orElse(null);
+    }
+
+    private Snapshot answer(Context c,Item item) {
+        if (item.answerId==null) {
+            var current=latest(c,"answer",item.revisionId,null);
+            return current==null?null:current.snapshot;
+        }
+        String snapshot=db.queryForObject("SELECT snapshot FROM teaching_submission WHERE id=? AND class_id=? AND kind='answer' AND work_id=?",
+            String.class,item.answerId,c.group,item.revisionId);
+        return decode(snapshot,Snapshot.class);
+    }
+
+    public List<Map<String,Object>> practice(Context c) {
+        enter(c,"STUDENT");
+        var rows=new ArrayList<Map<String,Object>>();
+        for (Exercise e:list(c,null)) for (Item item:e.items) {
+            var a=latest(c,"exercise",item.exerciseItemId,c.user);
+            boolean closed=e.closed(clock.instant());
+            String state=a!=null?"已提交 · 第 "+a.number+" 版":closed?"已截止":"未提交";
+            rows.add(Map.of("exerciseId",e.exerciseId,"exerciseName",e.name,"exerciseItemId",item.exerciseItemId,
+                "title",item.title,"deadline",e.deadline,"submitted",a!=null,"published",e.published,"closed",closed,"status",state));
+        }
+        return rows;
+    }
+
+    private Work requireWork(Context c,String kind,String id) {
+        if ("answer".equals(kind)) {
+            enter(c,"TEACHER");
+            var rows=db.query("""
+                SELECT d.status FROM document d JOIN document_revision r ON d.id=r.document_id
+                WHERE d.org_type='CLASS' AND d.org_id=? AND r.id=? FOR SHARE
+                """,(r,i)->r.getString(1),c.group,id);
+            if (rows.isEmpty()) throw ApiException.notFound("本班未找到该文书");
+            return new Work(id,id,!"ACTIVE".equals(rows.get(0)));
+        }
+        if (!"exercise".equals(kind)) throw ApiException.notFound("没有此类工作台");
+        enter(c,"STUDENT");
+        return db.query("""
+            SELECT i.revision_id,e.deadline,e.closed_at FROM exercise_item i JOIN exercise e ON e.id=i.exercise_id
+            WHERE e.class_id=? AND i.id=? AND i.active=1
+            """,(r,i)->new Work(id,r.getString(1),r.getTimestamp(3)!=null || !clock.instant().isBefore(r.getTimestamp(2).toInstant())),
+            c.group,id).stream().findFirst().orElseThrow(() -> ApiException.notFound("篇目已停用或不属于本班"));
+    }
+
+    private Draft draft(Context c,String kind,Work w) {
+        return db.query("""
+            SELECT draft_rev,snapshot,layout FROM teaching_draft WHERE class_id=? AND user_id=? AND kind=? AND work_id=?
+            """,(r,i)->new Draft(r.getLong(1),decode(r.getString(2),Snapshot.class),decode(r.getString(3),Map.class)),
+            c.group,c.user,kind,w.id).stream().findFirst().orElseGet(()->new Draft(0,
+                new Snapshot(w.id,w.revisionId,Guide.VERSION,List.of(),List.of()),Map.of()));
+    }
+
+    private Map<String,Object> view(DocumentService.Detail d,Snapshot s) {
+        Map<String,Object> data=new LinkedHashMap<>();
+        data.put("title",d.title());
+        data.put("text",d.text());
+        data.put("reasonStart",d.reasonStart());
+        data.put("reasonEnd",d.reasonEnd());
+        data.put("snapshot",s);
+        data.put("allowedActions",List.of());
+        return data;
+    }
+
+    public Map<String,Object> workspace(Context c,String kind,String id) {
+        Work work=requireWork(c,kind,id);
+        var draft=draft(c,kind,work);
+        var view=view(documents.revision(c.group,work.revisionId),draft.snapshot);
+        view.put("draftRev",draft.rev);
+        view.put("layout",draft.layout);
+        if (!work.closed) view.put("allowedActions",List.of("saveDraft","submit"));
+        return view;
+    }
+
+    private void check(Context c,Work w,Snapshot s,long expected,long current,boolean complete) {
+        if (w.closed) throw new ApiException(422,"EXPIRED","已截止或文书已归档");
+        if (current!=expected) throw new ApiException(409,"DRAFT_CHANGED","草稿版本已更新",Map.of("currentRev",current));
+        if (s==null || !w.id.equals(s.scopeId())) throw ApiException.invalid("标注范围不匹配");
+        var d=documents.revision(c.group,w.revisionId);
+        var issues=Guide.validate(new Document(d.revisionId(),d.text(),new Range(d.reasonStart(),d.reasonEnd())),s,Phase.RELATION,complete);
+        if (!issues.isEmpty()) throw new FormalProblem(422,"INVALID_ARGUMENT","请核对标注内容",issues,null);
+    }
+
+    public Object save(Context c,String kind,String id,Save input) {
+        var w=requireWork(c,kind,id);
+        return write(c,"SAVE_"+kind,id,input.requestId,input,()->{
+            Draft old=draft(c,kind,w);
+            check(c,w,input.snapshot,input.expectedRev,old.rev,false);
+            db.update("""
+                INSERT INTO teaching_draft(class_id,user_id,kind,work_id,draft_rev,snapshot,layout) VALUES(?,?,?,?,?,?,?)
+                ON DUPLICATE KEY UPDATE draft_rev=draft_rev+1,snapshot=?,layout=?
+                """,c.group,c.user,kind,id,old.rev+1,encode(input.snapshot),encode(input.layout),
+                encode(input.snapshot),encode(input.layout));
+            return Map.of("draftRev",old.rev+1);
+        });
+    }
+
+    public Object submit(Context c,String kind,String id,Submit input) {
+        var w=requireWork(c,kind,id);
+        return write(c,"SUBMIT_"+kind,id,input.requestId,input,()->{
+            Draft current=draft(c,kind,w);
+            check(c,w,current.snapshot,input.draftRev,current.rev,true);
+            Attempt prior=latest(c,kind,id,c.user);
+            int number=prior==null?1:prior.number+1;
+            String submission=Ids.newId();
+            Instant now=clock.instant();
+            db.update("""
+                INSERT INTO teaching_submission(id,class_id,user_id,kind,work_id,attempt_no,draft_rev,snapshot,submitted_at)
+                VALUES(?,?,?,?,?,?,?,?,?)
+                """,submission,c.group,c.user,kind,id,number,current.rev,encode(current.snapshot),Timestamp.from(now));
+            return Map.of("submissionId",submission,"attemptNo",number,"submittedAt",now,"draftRev",current.rev);
+        });
+    }
+
+    public Map<String,Object> feedback(Context c,String id) {
+        Work work=requireWork(c,"exercise",id);
+        String exercise=db.queryForObject("SELECT exercise_id FROM exercise_item WHERE id=?",String.class,id);
+        Exercise e=one(c,exercise);
+        var attempt=latest(c,"exercise",id,c.user);
+        if (attempt==null || !e.published) return Map.of("submitted",attempt!=null,"published",e.published);
+        Item item=e.items.stream().filter(i->id.equals(i.exerciseItemId)).findFirst().orElseThrow();
+        Snapshot answer=answer(c,item);
+        var doc=documents.revision(c.group,work.revisionId);
+        return Map.of("submitted",true,"published",true,"attemptNo",attempt.number,
+            "answer",view(doc,answer),"submission",view(doc,attempt.snapshot),
+            "similarity",Alignment.similarity(answer,attempt.snapshot));
+    }
+
+    public Map<String,Object> statistics(Context c,String id) {
+        enter(c,"TEACHER");
+        Exercise exercise=one(c,id);
+        var completed=new ArrayList<ClassDirectory.Person>();
+        var incomplete=new ArrayList<ClassDirectory.Person>();
+        var scores=new ArrayList<Score>();
+        Map<String,Snapshot> answers=new HashMap<>();
+        for (var item:exercise.items) answers.put(item.exerciseItemId,answer(c,item));
+        for (var person:classes.members(c.group,c.user)) {
+            if (!person.roles().contains("学生")) continue;
+            boolean done=true;
+            BigDecimal sum=BigDecimal.ZERO;
+            for (Item item:exercise.items) {
+                var attempt=latest(c,"exercise",item.exerciseItemId,person.accountId());
+                if (attempt==null) { done=false; break; }
+                var standard=answers.get(item.exerciseItemId);
+                if (standard!=null) sum=sum.add(Alignment.similarity(standard,attempt.snapshot));
+            }
+            (done?completed:incomplete).add(person);
+            if (done && !answers.containsValue(null)) scores.add(new Score(person.accountId(),person.name(),
+                sum.divide(BigDecimal.valueOf(answers.size()),2,RoundingMode.HALF_UP)));
+        }
+        scores.sort(Comparator.comparing(Score::similarity).reversed().thenComparing(Score::accountId));
+        var ranking=new ArrayList<Map<String,Object>>();
+        int rank=0;
+        BigDecimal total=BigDecimal.ZERO, prior=null;
+        for (Score score:scores) {
+            if (!score.similarity.equals(prior)) rank=ranking.size()+1;
+            prior=score.similarity;
+            total=total.add(prior);
+            ranking.add(Map.of("rank",rank,"accountId",score.accountId,"name",score.name,"similarity",score.similarity));
+        }
+        Map<String,Object> data=new LinkedHashMap<>();
+        data.put("completed",completed);
+        data.put("incomplete",incomplete);
+        data.put("completedCount",completed.size());
+        data.put("totalCount",completed.size()+incomplete.size());
+        data.put("ranking",ranking);
+        data.put("average",scores.isEmpty()?null:total.divide(BigDecimal.valueOf(scores.size()),2,RoundingMode.HALF_UP));
+        return data;
+    }
+}
