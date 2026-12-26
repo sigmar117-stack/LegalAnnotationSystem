@@ -10,10 +10,11 @@ import ResourcePage from './ResourcePage.vue'
 import './organization.css'
 
 const { system, org, account } = defineProps({ system: String, org: Object, account: Object })
-const emit = defineEmits(['expired', 'sign-out', 'manage'])
+const emit = defineEmits(['expired', 'sign-out', 'manage', 'refresh'])
 const route = useRoute()
 const router = useRouter()
 const scope = scopePath(system, org.id)
+const Members = defineAsyncComponent(() => import('./Members.vue'))
 const WorkbenchPage = defineAsyncComponent(() => import('../workbench/WorkbenchPage.vue'))
 const group = system === 'formal' ? '团体' : '班级'
 const menus = computed(() => sections(system, org.roles))
@@ -82,6 +83,8 @@ async function manage() {
           </div>
           <p v-else class="muted">已加入{{ group }}，等待分配身份。</p>
         </section>
+        <Members v-else-if="page === 'members'" :scope="scope" :owner="org.roles.includes('最高管理')" :actor-id="account.accountId"
+          @refresh="emit('refresh')" @expired="emit('expired')" />
         <ResourcePage v-else ref="resources" :key="page" :page="page" :scope="scope" :roles="org.roles" @expired="$emit('expired')" />
       </main>
     </div>

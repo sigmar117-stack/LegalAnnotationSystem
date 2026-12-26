@@ -18,7 +18,7 @@ public class AuthService {
     static final Duration LOCK_DURATION = Duration.ofMinutes(15);
     static final int MAX_FAILURES = 5;
 
-    public record SessionView(String name, List<OrganizationDirectory.Organization> organizations) {
+    public record SessionView(String accountId, String name, List<OrganizationDirectory.Organization> organizations) {
     }
 
     public record LoginResult(String token, SessionView view) {
@@ -85,6 +85,6 @@ public class AuthService {
         List<OrganizationDirectory.Organization> organizations = directory == null
             ? List.of()
             : directory.organizations(account.id(), Instant.now(clock));
-        return new SessionView(account.name(), organizations);
+        return new SessionView(account.id(), account.name(), organizations);
     }
 }

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { editableRoles } from '../src/organization/members.js'
 import { sections } from '../src/organization/navigation.js'
 import { createOrganization, joinOrganization, scopePath } from '../src/api/organization.js'
 
@@ -27,9 +28,17 @@ test('两个域分别建组织，入团申请与直接入班使用各自的接�
   assert.deepEqual(calls, [
     ['/api/formal/teams', 'POST', { name: '甲' }],
     ['/api/teaching/classes', 'POST', { name: '乙' }],
-    ['/api/formal/join-requests', 'POST', { inviteCode: 'A' }],
+    ['/api/formal/teams/join-requests', 'POST', { inviteCode: 'A' }],
     ['/api/teaching/memberships', 'POST', { classCode: 'B' }],
   ])
   assert.equal(scopePath('formal', 'G1'), 'formal/teams/G1')
   assert.equal(scopePath('teaching', 'C1'), 'teaching/classes/C1')
+})
+
+test('最高管理可指定管理员，普通管理员仅可调整自己的业务身份和普通成员', () => {
+  const admin = { accountId: 'A', roles: ['管理员'] }
+  assert.deepEqual(editableRoles(admin, true, 'B'), ['管理员', '标注员', '裁定员'])
+  assert.deepEqual(editableRoles(admin, false, 'B'), [])
+  assert.deepEqual(editableRoles(admin, false, 'A'), ['标注员', '裁定员'])
+  assert.deepEqual(editableRoles({ owner: true, roles: ['最高管理'] }, false, 'B'), [])
 })

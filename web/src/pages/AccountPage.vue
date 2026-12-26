@@ -104,7 +104,7 @@ function signOut() {
 <template>
   <p v-if="restoring" class="account muted">正在读取账号…</p>
   <OrganizationHome v-else-if="selected" :key="selected.id" :system="system" :account="account"
-    :org="selected" @expired="expired" @sign-out="signOut" @manage="openForm">
+    :org="selected" @refresh="run(refresh)" @expired="expired" @sign-out="signOut" @manage="openForm">
     <p v-if="error" role="alert">{{ error }}</p>
   </OrganizationHome>
   <main v-else class="account">

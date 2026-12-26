@@ -14,6 +14,6 @@ export function createOrganization(system, name) {
 
 export function joinOrganization(system, code) {
   return system === 'formal'
-    ? request('formal/join-requests', 'POST', { inviteCode: code })
+    ? request('formal/teams/join-requests', 'POST', { inviteCode: code })
     : request('teaching/memberships', 'POST', { classCode: code })
 }
