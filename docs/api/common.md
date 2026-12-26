@@ -82,13 +82,105 @@
 - 文本统一 UTF-8（`utf8mb4`、`utf8mb4_bin`）；上传文件单件上限 50 MB，multipart 已配置。
 - 建库执行顺序：`server/sql/01-platform.sql` → `02-annotation.sql` → `03-formal.sql` → `04-teaching.sql`；`01` 不引用后续脚本创建的表。
 
-## 7. 接口落地进度
+## 7. 账号与团体接口（`feat/auth-teams` 已实现）
 
-| 范围 | 接口 | 状态 |
+### 7.1 会话与注册申请
+
+| 方法与路径 | 请求 | 成功返回 | 说明 |
+| --- | --- | --- | --- |
+| `POST /api/formal/sessions`、`POST /api/teaching/sessions` | `{email, password}` | `{name, organizations:[{id,name,roles}]}` | 200；写入对应 `formal_session`/`teaching_session` Cookie。凭据错误 401 `UNAUTHENTICATED`，锁定期间提示稍后再试 |
+| `GET /api/formal/sessions/current`、`GET /api/teaching/sessions/current` | 无 | 同登录返回 | 未登录或会话失效 401 |
+| `DELETE /api/formal/sessions/current`、`DELETE /api/teaching/sessions/current` | 无 | 204 | 删除服务端会话并清除 Cookie，原 Cookie 立即 401 |
+| `POST /api/formal/registrations` | `{name, email, unit}` | `{receiptNo, status:"PENDING"}` | 201；校验完整性、邮箱格式与重复申请（待审/已有账号均 409 `INVALID_STATE`）；被拒后可重新申请 |
+
+- 邮箱统一去空白并转小写；密码至少 8 位，使用 BCrypt 保存。
+- 连续失败 5 次锁定 15 分钟；失败计数在独立事务中提交，不会因 401 回滚；登录成功或锁定到期后清零。
+- 会话令牌 32 字节随机数，Cookie `HttpOnly; SameSite=Lax; Path=/api/{system}; Max-Age=604800`，数据库只存 SHA-256。
+- `organizations` 来自按系统域注册的 `OrganizationDirectory` Bean：正式域由 `TeamOrganizationDirectory` 查询活动团体；教学域由教学模块提供（当前无班级表时返回空列表，班级接口合入后补充该 Bean 即可）。
+- 返回的角色名：正式域 `最高管理`（`team.owner_id`）、`管理员`（`ADMIN`）、`标注员`（`ANNOTATOR`）、`裁定员`（`CURATOR`）；同一用户可拥有多个身份（例如 `最高管理` + `标注员`）。教学域为 `老师`、`学生`。
+
+登录成功示例：
+
+```http
+POST /api/formal/sessions
+Content-Type: application/json
+
+{"email":"admin@test.local","password":"..."}
+```
+
+```http
+HTTP/1.1 200
+Set-Cookie: formal_session=...; Path=/api/formal; Max-Age=604800; HttpOnly; SameSite=Lax
+
+{"ok":true,"data":{"name":"甲团管理员","organizations":[
+  {"id":"team-a","name":"甲团","roles":["最高管理"]},
+  {"id":"team-b","name":"乙团","roles":["标注员"]}
+]}}
+```
+
+### 7.2 团体、成员与身份（均要求正式域会话 Cookie）
+
+| 方法与路径 | 请求 | 成功返回 | 权限与规则 |
+| --- | --- | --- | --- |
+| `GET /api/formal/teams` | 无 | `organizations` 列表 | 本人所在活动团体 |
+| `POST /api/formal/teams` | `{name}` | 201 `{id, name, ownerId, inviteCode, roles}` | 任意正式用户；创建者为最高管理 |
+| `POST /api/formal/teams/lookup` | `{inviteCode}` | `{teamId, teamName, state}`，state 为 `NONE`/`PENDING`/`MEMBER` | 身份码无效或已重置 422 |
+| `POST /api/formal/teams/join-requests` | `{inviteCode, note?}` | 201 `{requestId, teamId, teamName, status:"PENDING"}` | 已是成员或已有待审申请 409 `INVALID_STATE`（附带 state） |
+| `GET /api/formal/teams/{teamId}` | 无 | `{id, name, ownerId, ownerName, roles, inviteCode}` | 活动成员可读；`inviteCode` 仅管理员/最高管理可见 |
+| `GET /api/formal/teams/{teamId}/members` | 无 | `[{accountId, name, email, owner, roles, joinedAt}]` | 管理员/最高管理 |
+| `GET /api/formal/teams/{teamId}/join-requests?status=PENDING` | 无 | `[{id, accountId, accountName, accountEmail, note, status, createdAt, reviewedAt}]` | 管理员/最高管理 |
+| `POST /api/formal/teams/{teamId}/join-requests/{requestId}/decision` | `{approve: true/false}` | 更新后的申请 | 管理员/最高管理；通过只建立成员关系，不自动授予业务身份；已处理 409 附带 status |
+| `PATCH /api/formal/teams/{teamId}/members/{accountId}/roles` | `{roles:["ADMIN","ANNOTATOR","CURATOR"]}` | `{accountId, roles}` | 提交完整的目标身份集合；规则见 7.3 |
+| `DELETE /api/formal/teams/{teamId}/members/{accountId}` | 无 | `{accountId, removed:true}` | 管理员/最高管理可移除；本人可退团；最高管理不可移除（须先转交）；普通管理员不可移除管理员 |
+| `POST /api/formal/teams/{teamId}/invite-code/reset` | 无 | `{inviteCode}` | 仅最高管理（L06）；旧码立即失效，已有成员与已提交申请不受影响 |
+| `POST /api/formal/teams/{teamId}/transfer-owner` | `{newOwnerId}` | `{id, ownerId, ownerName}` | 仅最高管理；接收者须为活动成员且非本人；原最高管理保留既有身份记录 |
+| `POST /api/formal/teams/{teamId}/dissolve` | 无 | `{id, status:"DISSOLVED"}` | 仅最高管理；只改状态保留历史与审计，重复调用返回当前状态 |
+
+- 所有修改操作在 `READ COMMITTED` 事务中先对 `team` 行加 `FOR UPDATE`，再校验身份与写入；存在未交接的正式标注/裁定责任时，移除成员或撤销身份前调用 `MemberHandoffGuard`（正式模块合入后替换为 `FormalTaskService.requireMemberHandoffComplete`），返回 `409 INVALID_STATE`。
+- `TeamService` 通过 `TeamAccess.lockMembershipScope(teamId, shared)` 提供团体行锁，使用 `REQUIRED` 传播，供正式模块在自己的事务中调用。
+- 每个成功变更与 `audit_log` 写入同一事务；操作包括 `TEAM_CREATED`、`JOIN_REQUESTED`、`JOIN_APPROVED`、`JOIN_REJECTED`、`ROLES_UPDATED`、`MEMBER_REMOVED`、`MEMBER_LEFT`、`INVITE_CODE_RESET`、`OWNER_TRANSFERRED`、`TEAM_DISSOLVED`。
+
+### 7.3 身份变更边界
+
+| 操作者 | 可调整对象 | 可授予/撤销 |
 | --- | --- | --- |
-| 公共 | `GET /api/health` | 已实现（`chore/server-bootstrap`） |
-| 账号 | `POST/GET/DELETE .../sessions`、`POST /api/formal/registrations` | 待 `feat/auth-teams` |
-| 团体 | 创建/申请加入/审核/切换/成员身份/身份码/转交/解散 | 待 `feat/auth-teams` |
-| 文书 | 预览、导入、列表、详情、修订、元信息更新、归档、删除 | 待 `feat/document-import` |
+| 最高管理（`owner_id`） | 任意活动成员（含本人） | `ADMIN`、`ANNOTATOR`、`CURATOR`；最高管理本身隐式拥有管理员权限 |
+| 普通管理员（`ADMIN`） | 非管理员、非最高管理成员；本人可兼任标注员/裁定员 | `ANNOTATOR`、`CURATOR`；不能改变 `ADMIN` 身份，不能修改其他管理员或最高管理 |
+| 其他成员 | 本人（退团） | 无 |
 
-接口的完整请求与返回样例在对应 PR 合入时补充到本文件。
+### 7.4 管理命令行（维护方开通账号 / 测试库初始化）
+
+主类检测到 `--legal.admin.command=` 时不启动 Web 容器，执行后退出，可重复执行。需要与 README 相同的数据库环境变量。
+
+```bat
+java -jar server\target\legal-annotation-server-0.1.0-SNAPSHOT.jar ^
+  --legal.admin.command=approve-registration --legal.admin.receipt=REG-XXXXXXXX --legal.admin.password=初始密码
+```
+
+| command | 参数 | 作用 |
+| --- | --- | --- |
+| `approve-registration` | `--legal.admin.receipt`、`--legal.admin.password` | 审核通过正式注册申请并开通 `ACTIVE` 账号 |
+| `reject-registration` | `--legal.admin.receipt`、`--legal.admin.reason` | 驳回申请并记录原因 |
+| `create-account` | `--legal.admin.domain=FORMAL\|TEACHING`、`--legal.admin.email`、`--legal.admin.name`、`--legal.admin.unit`（可选）、`--legal.admin.password` | 直接建立账号（教学账号按课程名单准备） |
+| `reset-password` | `--legal.admin.domain`、`--legal.admin.email`、`--legal.admin.password` | 重置密码并解除锁定 |
+| `seed-test-identities` | `--legal.admin.password` | **仅测试库**：建立下列固定测试身份（口令为传入的测试口令） |
+
+测试身份（`seed-test-identities`，可重复执行）：
+
+| 账号 | 邮箱 | 身份 |
+| --- | --- | --- |
+| `u-admin` | `admin@test.local` | 甲团（`team-a`）最高管理；乙团（`team-b`）标注员 |
+| `u-ann1` | `ann1@test.local` | 甲团标注员 |
+| `u-ann2` | `ann2@test.local` | 甲团标注员 |
+| `u-cur1` | `cur1@test.local` | 甲团裁定员 |
+| `u-owner-b` | `owner-b@test.local` | 乙团最高管理 |
+| `t-teacher` | `teacher@test.local` | 教学账号（老师） |
+| `s-stu1`、`s-stu2` | `stu1@test.local`、`stu2@test.local` | 教学账号（学生） |
+
+测试团体身份码：甲团 `ALPHA-1001`，乙团 `BRAVO-2002`。
+
+### 7.5 测试与当前进度
+
+- 默认 `mvnw test` 运行纯单元测试；设置 `LEGAL_TEST_DB_URL`（以及可选 `LEGAL_TEST_DB_USERNAME`、`LEGAL_TEST_DB_PASSWORD`）指向已导入 `01-platform.sql` 的独立测试库后，`AuthTeamIntegrationTests` 使用真实 MySQL 执行 8 个场景（两团角色、锁定、退出、同邮箱跨域隔离、注册审核、入团与转交解散、跨团越权、交接守卫）。
+- 已实现：健康检查、两域会话、正式注册申请、团体与成员身份管理、审计、管理 CLI。
+- 待 `feat/document-import`：文书预览/导入/修订/归档/删除；教学班级接口由教学模块实现并注册 `OrganizationDirectory`。

@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.edu.nju.legal.auth.AccountMapper">
+    <sql id="accountColumns">
+        id, domain, name, email, phone, unit, password_hash AS passwordHash, status,
+        failed_login_count AS failedLoginCount, locked_until AS lockedUntil,
+        created_at AS createdAt, updated_at AS updatedAt
+    </sql>
+
+    <sql id="registrationColumns">
+        id, domain, receipt_no AS receiptNo, name, email, unit, status,
+        reject_reason AS rejectReason, reviewed_by AS reviewedBy, reviewed_at AS reviewedAt,
+        created_at AS createdAt
+    </sql>
+
+    <select id="findByEmail" resultType="cn.edu.nju.legal.auth.AccountMapper$AccountRow">
+        SELECT <include refid="accountColumns"/>
+        FROM account
+        WHERE domain = #{domain} AND email = #{email}
+    </select>
+
+    <select id="lockByEmail" resultType="cn.edu.nju.legal.auth.AccountMapper$AccountRow">
+        SELECT <include refid="accountColumns"/>
+        FROM account
+        WHERE domain = #{domain} AND email = #{email}
+        FOR UPDATE
+    </select>
+
+    <select id="findById" resultType="cn.edu.nju.legal.auth.AccountMapper$AccountRow">
+        SELECT <include refid="accountColumns"/>
+        FROM account
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insertAccount">
+        INSERT INTO account (id, domain, name, email, phone, unit, password_hash, status, created_at, updated_at)
+        VALUES (#{id}, #{domain}, #{name}, #{email}, #{phone}, #{unit}, #{passwordHash}, #{status}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <update id="updateLoginFailure">
+        UPDATE account
+        SET failed_login_count = #{failedLoginCount}, locked_until = #{lockedUntil}, updated_at = #{updatedAt}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateLoginSuccess">
+        UPDATE account
+        SET failed_login_count = 0, locked_until = NULL, updated_at = #{updatedAt}
+        WHERE id = #{id}
+    </update>
+
+    <update id="setPassword">
+        UPDATE account
+        SET password_hash = #{passwordHash}, status = 'ACTIVE', failed_login_count = 0,
+            locked_until = NULL, updated_at = #{updatedAt}
+        WHERE id = #{id}
+    </update>
+
+    <insert id="insertSession">
+        INSERT INTO account_session (token_hash, account_id, domain, created_at, expires_at)
+        VALUES (#{tokenHash}, #{accountId}, #{domain}, #{createdAt}, #{expiresAt})
+    </insert>
+
+    <select id="findSession" resultType="cn.edu.nju.legal.auth.AccountMapper$SessionRow">
+        SELECT token_hash AS tokenHash, account_id AS accountId, domain,
+               created_at AS createdAt, expires_at AS expiresAt
+        FROM account_session
+        WHERE token_hash = #{tokenHash}
+    </select>
+
+    <delete id="deleteSession">
+        DELETE FROM account_session WHERE token_hash = #{tokenHash}
+    </delete>
+
+    <insert id="insertRegistration">
+        INSERT INTO registration_request (id, domain, receipt_no, name, email, unit, status, created_at)
+        VALUES (#{id}, #{domain}, #{receiptNo}, #{name}, #{email}, #{unit}, #{status}, #{createdAt})
+    </insert>
+
+    <select id="findRegistrationByReceipt" resultType="cn.edu.nju.legal.auth.AccountMapper$RegistrationRow">
+        SELECT <include refid="registrationColumns"/>
+        FROM registration_request
+        WHERE receipt_no = #{receiptNo}
+    </select>
+
+    <select id="lockRegistrationByReceipt" resultType="cn.edu.nju.legal.auth.AccountMapper$RegistrationRow">
+        SELECT <include refid="registrationColumns"/>
+        FROM registration_request
+        WHERE receipt_no = #{receiptNo}
+        FOR UPDATE
+    </select>
+
+    <select id="findPendingRegistration" resultType="cn.edu.nju.legal.auth.AccountMapper$RegistrationRow">
+        SELECT <include refid="registrationColumns"/>
+        FROM registration_request
+        WHERE domain = #{domain} AND email = #{email} AND status = 'PENDING'
+        ORDER BY created_at DESC
+        LIMIT 1
+    </select>
+
+    <update id="updateRegistrationStatus">
+        UPDATE registration_request
+        SET status = #{status}, reject_reason = #{rejectReason}, reviewed_by = #{reviewedBy}, reviewed_at = #{reviewedAt}
+        WHERE id = #{id}
+    </update>
+</mapper>
