@@ -14,14 +14,17 @@ const emit = defineEmits(['expired', 'sign-out', 'manage', 'refresh'])
 const route = useRoute()
 const router = useRouter()
 const scope = scopePath(system, org.id)
+const ReviewList = defineAsyncComponent(() => import('../review/ReviewList.vue'))
+const ReviewPage = defineAsyncComponent(() => import('../review/ReviewPage.vue'))
 const Members = defineAsyncComponent(() => import('./Members.vue'))
 const WorkbenchPage = defineAsyncComponent(() => import('../workbench/WorkbenchPage.vue'))
 const group = system === 'formal' ? '团体' : '班级'
 const menus = computed(() => sections(system, org.roles))
 const allowed = computed(() => new Set(Object.values(menus.value).flat()))
 const page = computed(() => allowed.value.has(route.query.page) ? route.query.page : 'overview')
+const review = computed(() => ['reviews','finals'].includes(page.value))
 const work = computed(() => workKinds[page.value])
-const editing = computed(() => work.value && typeof route.query.work === 'string' && route.query.work)
+const editing = computed(() => (review.value || work.value) && typeof route.query.work === 'string' && route.query.work)
 const resources = ref()
 let scroll = 0
 watch(editing, async id => {
@@ -49,7 +52,9 @@ async function manage() {
 </script>
 
 <template>
-  <WorkbenchPage v-if="editing" :key="page + editing" :work="work" :id="editing" :scope="scope"
+  <ReviewPage v-if="editing && review" :key="page + editing + $route.query.phase" :scope="scope" :id="editing"
+    :finals="page === 'finals'" :staged="page === 'reviews' && $route.query.phase === 'CUT'" @expired="emit('expired')" />
+  <WorkbenchPage v-else-if="editing" :key="page + editing" :work="work" :id="editing" :scope="scope"
     :document-title="page === 'assignments' ? resources?.titleOf(editing) : undefined"
     @expired="emit('expired')" @submitted="resources?.reload()" />
   <div v-show="!editing">
@@ -83,6 +88,8 @@ async function manage() {
           </div>
           <p v-else class="muted">已加入{{ group }}，等待分配身份。</p>
         </section>
+        <ReviewList v-else-if="review && !editing" :key="page" :scope="scope" :actor-id="account.accountId" :finals="page === 'finals'" @expired="emit('expired')" />
+        <template v-else-if="review"></template>
         <Members v-else-if="page === 'members'" :scope="scope" :owner="org.roles.includes('最高管理')" :actor-id="account.accountId"
           @refresh="emit('refresh')" @expired="emit('expired')" />
         <ResourcePage v-else ref="resources" :key="page" :page="page" :scope="scope" :roles="org.roles" @expired="$emit('expired')" />

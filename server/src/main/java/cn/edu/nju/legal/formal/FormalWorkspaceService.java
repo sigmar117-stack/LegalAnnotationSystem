@@ -47,7 +47,7 @@ public final class FormalWorkspaceService {
                                 String phaseContext, long draftRev, Document document, Snapshot snapshot,
                                 Map<String, Object> layout, Instant deadline, List<String> allowedActions,
                                 Submission submission, String returnReason) { }
-    public record ReviewView(Round round, List<PhaseSubmission> candidates, boolean ready, Metric metric, int submittedCount) { }
+    public record ReviewView(Document document, Round round, List<PhaseSubmission> candidates, boolean ready, Metric metric, int submittedCount) { }
     public record RoundHistory(String roundId, Phase phase, int roundNo, int participantCount, int submittedCount,
                                long phaseSourceRev, ReviewStatus status, boolean current, Metric metric, String reviewerId, String reason, Instant decidedAt) { }
     public record Result(Receipt receipt, boolean replayed) { }
@@ -254,7 +254,7 @@ public final class FormalWorkspaceService {
                 throw new IllegalStateException("Invalid annotation metric");
         }
         // Until the round is collected, show progress only, including for a curator who also annotates.
-        return new ReviewView(round, ready ? candidates : List.of(), ready, metric, candidates.size());
+        return new ReviewView(document(s), round, ready ? candidates : List.of(), ready, metric, candidates.size());
     }
 
     private Context context(Scope s) {

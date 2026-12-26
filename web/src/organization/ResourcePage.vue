@@ -49,7 +49,7 @@ async function changeState(record) {
 }
 const sources = {
   documents: 'documents', members: 'members', tasks: 'tasks', assignments: 'assignments',
-  reviews: 'reviews?status=pending', finals: 'reviews?status=final', exports: 'exports',
+  exports: 'exports',
   answers: 'documents', exercises: 'exercises', practice: 'exercise-items', grades: 'exercise-items',
   statistics: 'exercises', guide: 'guides/v1.2',
 }
