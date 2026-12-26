@@ -86,6 +86,25 @@ async function teaching() {
   await teacher(ex+'/close',{requestId:uid()})
   await student(item+'/submissions',{draftRev:1,requestId:uid()},'POST',422)
   assert.deepEqual((await student(work)).allowedActions,[])
+  const extra=await createDoc(teacher,c)
+  const automatic=await teacher(c+'exercises',{name:title+'-自动',deadline,autoPublish:true,items:[{revisionId:d.revisionId},{revisionId:extra.revisionId}],requestId:uid()})
+  const setting=c+'exercises/'+automatic.exerciseId
+  const config={name:title+'-调整',deadline:new Date(Date.now()+3500).toISOString(),autoPublish:true,
+    items:[{revisionId:d.revisionId}],expectedRev:automatic.revision,requestId:uid()}
+  const adjusted=await teacher(setting,config,'PUT')
+  const hidden=automatic.items.find(i=>i.revisionId===extra.revisionId)
+  await second(c+'workspaces/exercise/'+hidden.exerciseItemId,null,'GET',404)
+  await teacher(setting,{...config,requestId:uid()},'PUT',409)
+  const timed=adjusted.items[0].exerciseItemId
+  const target=c+'workspaces/exercise/'+timed
+  await student(target+'/draft',{...save,snapshot:{...save.snapshot,scopeId:timed},requestId:uid()},'PUT')
+  await student(c+'exercise-items/'+timed+'/submissions',{requestId:uid(),draftRev:1})
+  const feedback=c+'exercise-items/'+timed+'/feedback'
+  assert.equal((await student(feedback)).published,false)
+  await new Promise(resolve=>setTimeout(resolve,Math.max(0,Date.parse(config.deadline)-Date.now()+150)))
+  assert.equal((await student(feedback)).published,true)
+  assert.equal((await second(feedback)).answer,undefined)
+  await student(target+'/draft',{...save,requestId:uid()},'PUT',422)
   console.log('Teaching passed',group.id)
 }
 
@@ -109,14 +128,24 @@ async function formal() {
   assert.notEqual(revise.revisionId,doc.revisionId)
   assert.equal((await first(works[0])).document.text,text)
   assert.equal((await admin(g+'documents/'+doc.documentId,null,'DELETE')).status,'ARCHIVED')
-  for (const phase of ['CUT','ELEMENT','RELATION']) {
+  for (const [round,phase] of ['CUT','CUT','ELEMENT','RELATION'].entries()) {
     for (const [i,api] of users.entries()) {
       const work=await api(works[i])
       assert.equal(work.phase,phase)
+      if (round===1) assert.equal(work.returnReason,'请重新核对断句')
       let snapshot=work.snapshot
       if (phase==='CUT') snapshot.elements=base.elements.map(e=>({...e,seq:null,code:null}))
       if (phase==='ELEMENT') snapshot.elements=base.elements
-      if (phase==='RELATION') snapshot.relations=base.relations
+      if (phase==='RELATION') {
+        snapshot.relations=base.relations
+        if (!i) {
+          const bad=await api(works[i]+'/draft',{snapshot:{...snapshot,relations:[{...base.relations[0],kind:'M'}]},
+            expectedRev:work.draftRev,phaseContext:work.phaseContext,layout:{},requestId:uid()},'PUT')
+          const failure=await api(g+'assignments/'+ids[i]+'/submissions',{draftRev:bad.draftRev,requestId:uid()},'POST',422)
+          assert.equal(failure.issues[0].reason,'EXPECTED_GENERAL')
+          work.draftRev=bad.draftRev
+        }
+      }
       const put={expectedRev:work.draftRev,phaseContext:work.phaseContext,snapshot,layout:{},requestId:uid()}
       const saved=await api(works[i]+'/draft',put,'PUT')
       assert.equal(saved.draftRev,work.draftRev+1)
@@ -137,7 +166,8 @@ async function formal() {
       assert.equal(view.ready,true)
       const {roundNo,phaseSourceRev}=view.round
       const snapshot={...view.candidates[0].snapshot,scopeId:taskItemId}
-      await curator(item+'/phase-review/decisions',{phase,roundNo,phaseSourceRev,decision:'PASS',confirmedSnapshot:snapshot,requestId:uid()})
+      await curator(item+'/phase-review/decisions',{phase,roundNo,phaseSourceRev,decision:round===0?'RETURN':'PASS',
+        confirmedSnapshot:round===0?null:snapshot,reason:round===0?'请重新核对断句':'', requestId:uid()})
     }
     console.log(phase,'passed')
   }
