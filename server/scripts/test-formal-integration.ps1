@@ -3,9 +3,11 @@ param(
     [string]$DependencyClasspath = '',
     [string]$MavenRepository = '',
     [string]$ReportPath = '',
-    [switch]$PlatformOnly
+    [switch]$PlatformOnly,
+    [switch]$MeasureHandoff
 )
 $ErrorActionPreference = 'Stop'
+if ($MeasureHandoff) { $PlatformOnly = $true }
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 $testDir = Join-Path ([IO.Path]::GetTempPath()) ('formal-mysql-test-' + [Guid]::NewGuid().ToString('N'))
 $jdk = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin' } else { Split-Path -Parent (Get-Command javac).Source }
@@ -90,13 +92,15 @@ try {
             @{ Database = 'platform_test'; Variable = 'LEGAL_TEST_DB_URL'; Scripts = @('01-platform.sql') },
             @{ Database = 'formal_platform_test'; Variable = 'LEGAL_FORMAL_TEST_DB_URL'; Scripts = @('01-platform.sql','03-formal.sql') }
         )
+        if ($MeasureHandoff) { $fixtures = @($fixtures[1]) }
         $savedEnvironment = @{}
-        foreach ($name in 'LEGAL_TEST_DB_URL','LEGAL_FORMAL_TEST_DB_URL','LEGAL_TEST_DB_USERNAME','LEGAL_TEST_DB_PASSWORD') {
+        foreach ($name in 'LEGAL_TEST_DB_URL','LEGAL_FORMAL_TEST_DB_URL','LEGAL_TEST_DB_USERNAME','LEGAL_TEST_DB_PASSWORD','LEGAL_MEASURE_HANDOFF') {
             $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
         }
         try {
             $env:LEGAL_TEST_DB_USERNAME = 'root'
             $env:LEGAL_TEST_DB_PASSWORD = ''
+            $env:LEGAL_MEASURE_HANDOFF = if ($MeasureHandoff) { 'true' } else { 'false' }
             foreach ($fixture in $fixtures) {
                 $database = $fixture.Database
                 & $mysqlClient @connection -e "CREATE DATABASE $database CHARACTER SET utf8mb4 COLLATE utf8mb4_bin"
@@ -110,10 +114,15 @@ try {
                     "jdbc:mysql://127.0.0.1:${port}/${database}?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true", 'Process')
             }
             $mavenArgs = @('-B','-ntp','-f',(Join-Path $repo 'server/pom.xml'),'test')
+            if ($MeasureHandoff) { $mavenArgs += '-Dtest=FormalHandoffMeasurementsTests' }
             if ($MavenRepository) { $mavenArgs += "-Dmaven.repo.local=$MavenRepository" }
             & mvn @mavenArgs 2>&1 | ForEach-Object { Write-Host $_ }
             if ($LASTEXITCODE -ne 0) { throw 'Platform and formal integration tests failed' }
-            Write-Output 'PASS: platform and formal handoff acceptance on real MySQL'
+            if ($MeasureHandoff) {
+                Write-Output 'PASS: handoff query and lock-wait measurements on real MySQL'
+            } else {
+                Write-Output 'PASS: platform and formal acceptance on real MySQL'
+            }
         } finally {
             foreach ($name in $savedEnvironment.Keys) {
                 [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name], 'Process')
