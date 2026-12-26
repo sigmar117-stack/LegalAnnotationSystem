@@ -259,7 +259,16 @@
                           "type": "array",
                           "items": {
                             "type": "object",
-                            "additionalProperties": true
+                            "additionalProperties": true,
+                            "properties": {
+                              "curatorIds": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "管理员和任务指定裁定员可见，其他角色返回空列表"
+                              }
+                            }
                           }
                         },
                         "total": {
@@ -1390,6 +1399,28 @@
                         "submittedCount": {
                           "type": "integer",
                           "format": "int64"
+                        },
+                        "document": {
+                          "type": "object",
+                          "properties": {
+                            "revisionId": {
+                              "type": "string"
+                            },
+                            "text": {
+                              "type": "string"
+                            },
+                            "reasonRange": {
+                              "type": "object",
+                              "properties": {
+                                "start": {
+                                  "type": "integer"
+                                },
+                                "end": {
+                                  "type": "integer"
+                                }
+                              }
+                            }
+                          }
                         }
                       }
                     }
