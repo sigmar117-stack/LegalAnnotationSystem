@@ -9,11 +9,11 @@ $taskTemp = Join-Path ([System.IO.Path]::GetTempPath()) ('formal-stage1-' + [Gui
 try {
     # With no shared Maven dependencies, run the plain-JDK service scenarios.
     $taskSources = @(Get-ChildItem -LiteralPath (Join-Path $taskSourceDir 'formal'),(Join-Path $taskSourceDir 'exchange') -Filter '*.java' -File |
-        Where-Object { $_.Name -notlike '*Controller.java' -and $_.Name -ne 'JacksonExchangeJson.java' } | ForEach-Object FullName)
+        Where-Object { $_.Name -notlike '*Controller.java' -and $_.Name -notin @('JacksonExchangeJson.java','FormalConfiguration.java','PlatformAdapter.java') -and $_.Name -notlike '*Mapper.java' -and $_.Name -notlike 'MyBatis*.java' } | ForEach-Object FullName)
     $taskClasspath = $taskTemp
     if ($DependencyClasspath) {
         $taskClasspath = "$taskTemp;$DependencyClasspath"
-        $taskSources = @(Get-ChildItem -LiteralPath (Join-Path $taskSourceDir 'formal'),(Join-Path $taskSourceDir 'exchange') -Filter '*.java' -File | ForEach-Object FullName)
+        $taskSources = @(Get-ChildItem -LiteralPath (Join-Path $taskSourceDir 'formal'),(Join-Path $taskSourceDir 'exchange') -Filter '*.java' -File | Where-Object { $_.Name -notin @('FormalConfiguration.java','PlatformAdapter.java') } | ForEach-Object FullName)
         $taskTests = @(Get-ChildItem -LiteralPath (Split-Path -Parent $taskTest) -Filter '*.java' -File | ForEach-Object FullName)
         & (Join-Path $taskJdk 'javac.exe') -encoding UTF-8 -cp $DependencyClasspath -d $taskTemp @taskSources @taskTests
     } else {

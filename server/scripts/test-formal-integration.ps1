@@ -41,7 +41,7 @@ try {
     $classes = Join-Path $testDir 'classes'
     [void][IO.Directory]::CreateDirectory($classes)
     $source = Join-Path $repo 'server/src/main/java/cn/edu/nju/legal'
-    $sources = @(Get-ChildItem -LiteralPath (Join-Path $source 'formal'),(Join-Path $source 'exchange') -Filter '*.java' -File | ForEach-Object FullName)
+    $sources = @(Get-ChildItem -LiteralPath (Join-Path $source 'formal'),(Join-Path $source 'exchange') -Filter '*.java' -File | Where-Object { $_.Name -notin @('FormalConfiguration.java','PlatformAdapter.java') } | ForEach-Object FullName)
     $tests = @(Get-ChildItem -LiteralPath (Join-Path $repo 'server/src/test/java/cn/edu/nju/legal/formal') -Filter '*.java' -File | ForEach-Object FullName)
     $tests += Join-Path $repo 'server/test-support/formal/FormalMysqlIntegrationCheck.java'
     $tests += Join-Path $repo 'server/test-support/formal/FormalArchiveCapacityCheck.java'
