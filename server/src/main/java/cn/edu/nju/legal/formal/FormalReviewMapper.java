@@ -4,6 +4,7 @@ import java.util.List;
 import static cn.edu.nju.legal.formal.FormalReview.*;
 import cn.edu.nju.legal.formal.FormalWorkspace.ReceiptKey;
 
+@org.apache.ibatis.annotations.Mapper
 public interface FormalReviewMapper {
     record DraftRow(String taskItemId, long rev, long sourceSetRev, String payload) { }
     record DisputeRow(String id, String taskItemId, long sourceSetRev, DisputeStatus status, String payload) { }

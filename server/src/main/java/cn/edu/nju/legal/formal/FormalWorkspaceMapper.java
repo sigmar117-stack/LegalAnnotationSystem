@@ -4,6 +4,7 @@ import java.util.List;
 import static cn.edu.nju.legal.formal.FormalWorkspace.*;
 
 /** Indexed metadata and immutable JSON records; mapper shares the task transaction. */
+@org.apache.ibatis.annotations.Mapper
 public interface FormalWorkspaceMapper {
     record DraftRow(String assignmentId, long rev, long expectedRev, String payload) { }
     record RoundKey(String taskItemId, Phase phase) { }
