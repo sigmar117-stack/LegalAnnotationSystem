@@ -85,6 +85,12 @@ public record TeachingController(AuthService auth, TeachingService service) {
         return Success.of(service.submit(c,"answer",id,input));
     }
 
+    @PostMapping("/exercise-items/{id}/retries")
+    public Success<?> retry(@ModelAttribute(value="actor",binding=false) Context c,
+            @PathVariable String id, @RequestBody Submit input) {
+        return Success.of(service.submit(c,"retry",id,input));
+    }
+
     @PostMapping("/exercise-items/{id}/submissions")
     public Success<?> submit(@ModelAttribute(value="actor",binding=false) Context c,
             @PathVariable String id,

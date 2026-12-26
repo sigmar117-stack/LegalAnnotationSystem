@@ -206,7 +206,7 @@ public class TeachingService {
         var rows=new ArrayList<Map<String,Object>>();
         for (Exercise e:list(c,null)) for (Item item:e.items) {
             var a=latest(c,"exercise",item.exerciseItemId,c.user);
-            boolean closed=e.closed(clock.instant());
+            boolean closed=e.published || e.closed(clock.instant());
             String state=a!=null?"已提交 · 第 "+a.number+" 版":closed?"已截止":"未提交";
             rows.add(Map.of("exerciseId",e.exerciseId,"exerciseName",e.name,"exerciseItemId",item.exerciseItemId,
                 "title",item.title,"deadline",e.deadline,"submitted",a!=null,"published",e.published,"closed",closed,"status",state));
@@ -224,13 +224,27 @@ public class TeachingService {
             if (rows.isEmpty()) throw ApiException.notFound("本班未找到该文书");
             return new Work(id,id,!"ACTIVE".equals(rows.get(0)));
         }
+        if ("retry".equals(kind)) {
+            classes.require(c.group,c.user,"STUDENT");
+            Work formal=requireWork(c,"exercise",id);
+            if (latest(c,"exercise",id,c.user)==null || publishedAnswer(c,id)==null)
+                throw ApiException.forbidden("交卷并公布答案后可补练");
+            return new Work(id,formal.revisionId,false);
+        }
         if (!"exercise".equals(kind)) throw ApiException.notFound("没有此类工作台");
         enter(c,null);
         return db.query("""
-            SELECT i.revision_id,e.deadline,e.closed_at FROM exercise_item i JOIN exercise e ON e.id=i.exercise_id
+            SELECT i.revision_id,e.deadline,e.closed_at,e.published_at FROM exercise_item i JOIN exercise e ON e.id=i.exercise_id
             WHERE e.class_id=? AND i.id=? AND i.active=1
-            """,(r,i)->new Work(id,r.getString(1),r.getTimestamp(3)!=null || !clock.instant().isBefore(r.getTimestamp(2).toInstant())),
+            """,(r,i)->new Work(id,r.getString(1),r.getTimestamp(4)!=null || r.getTimestamp(3)!=null || !clock.instant().isBefore(r.getTimestamp(2).toInstant())),
             c.group,id).stream().findFirst().orElseThrow(() -> ApiException.notFound("篇目已停用或不属于本班"));
+    }
+
+    private Snapshot publishedAnswer(Context c,String id) {
+        return db.query("""
+            SELECT s.snapshot FROM exercise_item i JOIN teaching_submission s ON i.answer_id=s.id
+            WHERE i.id=? AND s.class_id=? AND s.kind='answer' AND s.work_id=i.revision_id
+            """,(r,n)->decode(r.getString(1),Snapshot.class),id,c.group).stream().findFirst().orElse(null);
     }
 
     private Draft draft(Context c,String kind,Work w) {
@@ -238,7 +252,8 @@ public class TeachingService {
             SELECT draft_rev,snapshot,layout FROM teaching_draft WHERE class_id=? AND user_id=? AND kind=? AND work_id=?
             """,(r,i)->new Draft(r.getLong(1),decode(r.getString(2),Snapshot.class),decode(r.getString(3),Map.class)),
             c.group,c.user,kind,w.id).stream().findFirst().orElseGet(()->new Draft(0,
-                new Snapshot(w.id,w.revisionId,Guide.VERSION,List.of(),List.of()),Map.of()));
+                "retry".equals(kind) ? latest(c,"exercise",w.id,c.user).snapshot :
+                    new Snapshot(w.id,w.revisionId,Guide.VERSION,List.of(),List.of()),Map.of()));
     }
 
     private Map<String,Object> view(DocumentService.Detail d,Snapshot s) {
@@ -263,7 +278,7 @@ public class TeachingService {
     }
 
     private void check(Context c,Work w,Snapshot s,long expected,long current,boolean complete) {
-        if (w.closed) throw new ApiException(422,"EXPIRED","已截止或文书已归档");
+        if (w.closed) throw new ApiException(422,"EXPIRED","已截止、已公布答案或文书已归档");
         if (current!=expected) throw new ApiException(409,"DRAFT_CHANGED","草稿版本已更新",Map.of("currentRev",current));
         if (s==null || !w.id.equals(s.scopeId())) throw ApiException.invalid("标注范围不匹配");
         var d=documents.revision(c.group,w.revisionId);
@@ -298,7 +313,10 @@ public class TeachingService {
                 INSERT INTO teaching_submission(id,class_id,user_id,kind,work_id,attempt_no,draft_rev,snapshot,submitted_at)
                 VALUES(?,?,?,?,?,?,?,?,?)
                 """,submission,c.group,c.user,kind,id,number,current.rev,encode(current.snapshot),Timestamp.from(now));
-            return Map.of("submissionId",submission,"attemptNo",number,"submittedAt",now,"draftRev",current.rev);
+            Map<String,Object> receipt=new LinkedHashMap<>(Map.of("submissionId",submission,"attemptNo",number,
+                "submittedAt",now,"draftRev",current.rev));
+            if ("retry".equals(kind)) receipt.put("evaluation",Alignment.evaluate(publishedAnswer(c,id),current.snapshot));
+            return receipt;
         });
     }
 
@@ -312,9 +330,14 @@ public class TeachingService {
         Item item=e.items.stream().filter(i->id.equals(i.exerciseItemId)).findFirst().orElseThrow();
         Snapshot answer=answer(c,item);
         var doc=documents.revision(c.group,work.revisionId);
-        return Map.of("submitted",true,"published",true,"attemptNo",attempt.number,
-            "answer",view(doc,answer),"submission",view(doc,attempt.snapshot),
-            "similarity",Alignment.similarity(answer,attempt.snapshot));
+        var evaluation=Alignment.evaluate(answer,attempt.snapshot);
+        var retry=latest(c,"retry",id,c.user);
+        Map<String,Object> result=new LinkedHashMap<>(Map.of("submitted",true,"published",true,"attemptNo",attempt.number,
+            "answer",view(doc,answer),"submission",view(doc,attempt.snapshot),"feedback",evaluation.feedback(),
+            "similarity",evaluation.similarity(),"version",evaluation.version()));
+        if (retry!=null) result.put("retry",Map.of("attemptNo",retry.number,"submission",view(doc,retry.snapshot),
+            "evaluation",Alignment.evaluate(answer,retry.snapshot)));
+        return result;
     }
 
     public Map<String,Object> statistics(Context c,String id) {

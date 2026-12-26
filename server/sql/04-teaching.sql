@@ -26,14 +26,14 @@ CREATE TABLE IF NOT EXISTS exercise_item (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS teaching_draft (
-  class_id VARCHAR(64) NOT NULL, user_id VARCHAR(128) NOT NULL, kind ENUM('answer','exercise') NOT NULL,
+  class_id VARCHAR(64) NOT NULL, user_id VARCHAR(128) NOT NULL, kind ENUM('answer','exercise','retry') NOT NULL,
   work_id VARCHAR(128) NOT NULL, draft_rev BIGINT NOT NULL, snapshot JSON NOT NULL, layout JSON NOT NULL,
   PRIMARY KEY(class_id,user_id,kind,work_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS teaching_submission (
   id VARCHAR(64) PRIMARY KEY, class_id VARCHAR(64) NOT NULL, user_id VARCHAR(128) NOT NULL,
-  kind ENUM('answer','exercise') NOT NULL, work_id VARCHAR(128) NOT NULL,
+  kind ENUM('answer','exercise','retry') NOT NULL, work_id VARCHAR(128) NOT NULL,
   attempt_no INT NOT NULL, draft_rev BIGINT NOT NULL, snapshot JSON NOT NULL, submitted_at DATETIME(6) NOT NULL,
   UNIQUE(class_id,user_id,kind,work_id,attempt_no), KEY latest_answer(class_id,kind,work_id,attempt_no)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
