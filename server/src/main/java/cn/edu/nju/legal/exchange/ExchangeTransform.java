@@ -68,7 +68,7 @@ final class ExchangeTransform {
 
     private Snapshot projectValidated(Snapshot source, Phase phase, Snapshot seed) {
         if (phase == Phase.CUT) {
-            List<Element> elements = source.elements().stream().map(e -> new Element(ids.get(), e.seq(), e.start(),
+            List<Element> elements = source.elements().stream().map(e -> new Element(ids.get(), null, e.start(),
                     e.end(), null, null)).toList();
             return new Snapshot(seed.scopeId(), seed.revisionId(), seed.guideVersion(), elements, List.of());
         }

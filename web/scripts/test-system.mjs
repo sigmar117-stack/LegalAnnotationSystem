@@ -124,6 +124,9 @@ async function formal() {
   const ids=users.map((_,i)=>assignments.find(a=>a.userId==='u-ann'+(i+1)).assignmentId)
   const works=ids.map(id=>g+'workspaces/annotation/'+id)
   await first(works[1],null,'GET',403)
+  const replay=await admin(g+'tasks',{...input,name:title+'-回导',requestId:uid()})
+  await admin(g+'tasks/'+replay.taskId+'/start',{requestId:uid()})
+  const destination=g+'workspaces/annotation/'+replay.items[0].assignments.find(a=>a.userId==='u-ann1').assignmentId
   const revise=await admin(g+'documents/'+doc.documentId,{...doc,text:'改。',reasonStart:0,reasonEnd:2},'PUT')
   assert.notEqual(revise.revisionId,doc.revisionId)
   assert.equal((await first(works[0])).document.text,text)
@@ -195,7 +198,19 @@ async function formal() {
     assert.equal(snapshot.relations[0].kind,'S')
     return new Uint8Array([1])
   })
-  console.log('Formal passed',result.finalId)
+  const file=Object.keys(files).find(n=>n.endsWith('.json') && n!=='manifest.json' && !n.endsWith('-graph-input.json'))
+  const target=await first(destination)
+  const form=new FormData()
+  form.append('file',new Blob([files[file]],{type:'application/json'}),'result.json')
+  form.append('expectedRev',String(target.draftRev))
+  form.append('phaseContext',target.phaseContext)
+  form.append('requestId',uid())
+  const imported=await first(destination+'/imports',form)
+  assert.equal(imported.draftRev,1)
+  const cut=(await first(destination)).snapshot
+  assert.deepEqual(cut.elements.map(e=>[e.start,e.end,e.code??null,e.seq??null]),[[0,5,null,null],[5,10,null,null]])
+  assert.deepEqual(cut.relations,[])
+  console.log('Formal and JSON reimport passed',result.finalId)
 }
 
 if (process.argv[2]!=='formal') await teaching()
