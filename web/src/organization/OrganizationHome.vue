@@ -14,6 +14,7 @@ const emit = defineEmits(['expired', 'sign-out', 'manage', 'refresh'])
 const route = useRoute()
 const router = useRouter()
 const scope = scopePath(system, org.id)
+const Exports = defineAsyncComponent(() => import('../exchange/Exports.vue'))
 const ReviewList = defineAsyncComponent(() => import('../review/ReviewList.vue'))
 const ReviewPage = defineAsyncComponent(() => import('../review/ReviewPage.vue'))
 const Members = defineAsyncComponent(() => import('./Members.vue'))
@@ -88,6 +89,7 @@ async function manage() {
           </div>
           <p v-else class="muted">已加入{{ group }}，等待分配身份。</p>
         </section>
+        <Exports v-else-if="page === 'exports'" :scope="scope" @expired="emit('expired')" />
         <ReviewList v-else-if="review && !editing" :key="page" :scope="scope" :actor-id="account.accountId" :finals="page === 'finals'" @expired="emit('expired')" />
         <template v-else-if="review"></template>
         <Members v-else-if="page === 'members'" :scope="scope" :owner="org.roles.includes('最高管理')" :actor-id="account.accountId"

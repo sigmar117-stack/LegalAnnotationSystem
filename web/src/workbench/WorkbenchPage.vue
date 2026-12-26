@@ -17,6 +17,8 @@ const busy = ref(false)
 const sending = ref(false)
 const error = ref('')
 const editor = ref()
+const importer = ref()
+const imported = ref(null)
 const issues = ref([])
 const conflict = ref(false)
 const incoming = ref(null)
@@ -83,6 +85,19 @@ async function save(force = false) {
     if (serial !== sent && !conflict.value) timer = setTimeout(save, 300)
   } finally { busy.value = false }
 }
+async function importDraft(event) {
+  const file = event.target.files[0]
+  event.target.value = ''
+  if (!file || busy.value || dirty.value || !writable.value || sending.value) return
+  if (!confirm('导入会替换当前阶段草稿，确认导入？')) return
+  sending.value = true
+  try {
+    const result = await api.importDraft(doc.value, file)
+    imported.value = result.importReport
+    await read(false)
+  } catch (e) { failed(e) }
+  finally { sending.value = false }
+}
 async function submit() {
   if (busy.value || conflict.value || !canSubmit.value || sending.value) return
   if (!window.confirm(phaseReview.value ? '确认' + action.value + '？送审后等待复核。' : '确认' + action.value + '？将提交当前版本。')) return
@@ -125,11 +140,16 @@ onUnmounted(() => {
         <h1>{{ documentTitle || doc.title }}</h1>
         <span v-if="personal" class="phase">{{ phases[doc.phase] }}阶段</span>
         <small class="muted">{{ receipt || (conflict ? '版本冲突' : busy ? '保存中…' : dirty ? '未保存' : writable ? '已保存' : '只读') }} · r{{ doc.draftRev }}</small>
+        <template v-if="personal && writable">
+          <input type="file" ref="importer" hidden accept=".json" @change="importDraft">
+          <button class="btn" :disabled="busy || dirty || conflict || sending || !!editor?.editingId" @click="importer.click()">导入 JSON</button>
+        </template>
         <button v-if="writable" class="btn" :disabled="!dirty || busy || conflict || sending" @click="save()"><Save />保存草稿</button>
         <button v-if="canSubmit" class="btn primary" :disabled="busy || conflict || sending || !!editor?.editingId" @click="submit">{{ action }}</button>
         <button v-if="personal && !writable" class="btn" :disabled="busy" @click="read(false)">刷新进度</button>
       </template>
     </div>
+    <p v-if="imported" role="status">已导入 {{ imported.elementCount }} 个要素、{{ imported.importedRelationCount }} 条关系。</p>
     <p v-if="doc?.returnReason && !receipt" class="phase-note">退回原因 · {{ doc.returnReason }}</p>
     <div v-if="error" role="alert">{{ error }}
       <button v-if="conflict" class="link" :disabled="busy" @click="read(true)">查看新稿</button>

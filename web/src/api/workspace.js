@@ -33,6 +33,14 @@ export function workspace(scope, kind, workId) {
       const data = await request(path)
       return personal ? annotationDoc(data) : data
     },
+    importDraft(doc, file) {
+      const data = new FormData()
+      data.append('file', file)
+      data.append('expectedRev', doc.draftRev)
+      data.append('phaseContext', doc.phaseContext)
+      data.append('requestId', newId())
+      return request(path + '/imports', 'POST', data)
+    },
     async save(doc) {
       const { draftRev, snapshot, layout, sourceSetRev, sources } = doc
       const payload = { expectedRev: draftRev, snapshot, layout }
