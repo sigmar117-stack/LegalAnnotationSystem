@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { newId } from '../id.js'
 import { request } from '../api/request.js'
 import { publication } from './publish.js'
 
@@ -27,7 +28,7 @@ onMounted(() => run(async () => {
 }))
 function send() {
   run(async () => {
-    await request(scope + (formal ? '/tasks' : '/exercises'), 'POST', publication(form, formal))
+    await request(scope + (formal ? '/tasks' : '/exercises'), 'POST', { ...publication(form, formal), requestId: newId() })
     emit('done')
   })
 }
@@ -41,7 +42,7 @@ function send() {
     <fieldset :disabled="busy">
       <div class="fields">
         <label>名称<input v-model="form.name" required></label>
-        <label>统一截止时间<input v-model="form.deadline" type="datetime-local" :required="!formal"></label>
+        <label>统一截止时间<input v-model="form.deadline" type="datetime-local" required></label>
       </div>
       <div v-if="formal">
         <strong>裁定员</strong>
@@ -55,9 +56,15 @@ function send() {
       <section v-for="item in form.items" :key="item.revisionId" class="assign">
         <label><input v-model="item.checked" type="checkbox"> {{ item.title }}</label>
         <div v-if="item.checked && formal">
-          <span>标注员</span>
+          <span>标注员（启动时至少两人）</span>
           <label v-for="u in members.filter(u => u.roles.includes('标注员'))" :key="u.accountId" class="option">
             <input v-model="item.annotatorIds" type="checkbox" :value="u.accountId">{{ u.name }}
+          </label>
+          <label>最终裁定负责人
+            <select v-model="item.finalCuratorId">
+              <option :value="undefined">默认首位裁定员</option>
+              <option v-for="u in members.filter(u => form.arbiterIds.includes(u.accountId))" :key="u.accountId" :value="u.accountId">{{ u.name }}</option>
+            </select>
           </label>
           <label>单篇截止时间（选填）<input v-model="item.dueAt" type="datetime-local"></label>
         </div>

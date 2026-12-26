@@ -12,6 +12,7 @@ import { pages } from './navigation.js'
 
 const { scope, page, roles } = defineProps({ scope: String, page: String, roles: Array })
 const emit = defineEmits(['expired'])
+const TaskDetails = defineAsyncComponent(() => import('./TaskDetails.vue'))
 const ResultsPanel = defineAsyncComponent(() => import('./ResultsPanel.vue'))
 const formOpen = ref(false)
 const item = ref(null)
@@ -27,9 +28,9 @@ function open(record = null) {
   formOpen.value = true
   notice.value = ''
 }
-async function done() {
+async function done(message) {
   formOpen.value = false
-  notice.value = { documents: '文书已入库。', exercises: '练习已发布。', tasks: '任务已创建。' }[page]
+  notice.value = message || { documents: '文书已入库。', exercises: '练习已发布。', tasks: '任务已创建。' }[page]
   await reload()
 }
 async function changeState(record) {
@@ -105,6 +106,7 @@ onMounted(reload)
   <p v-if="notice" role="status">{{ notice }}</p>
   <template v-if="formOpen">
     <DocumentForm v-if="page === 'documents'" :scope="scope" :item="item" @expired="emit('expired')" @close="formOpen = false" @done="done" />
+    <TaskDetails v-else-if="page === 'tasks' && item" :scope="scope" :task="item" @expired="emit('expired')" @close="formOpen = false" @done="done" />
     <ResultsPanel v-else-if="['grades','statistics'].includes(page)" :scope="scope" :item="item" :teacher="page === 'statistics'"
       @expired="emit('expired')" @close="formOpen = false" />
     <PublishForm v-else :scope="scope" :formal="page === 'tasks'" @expired="emit('expired')" @close="formOpen = false" @done="done" />
@@ -119,7 +121,7 @@ onMounted(reload)
       <div v-for="row in filtered" :key="row.item" class="resource-line">
         <div>
           <RouterLink v-if="work" class="link" :to="{ query: { ...$route.query, work: row.item[work.key] } }"><strong>{{ row.title }}</strong></RouterLink>
-          <button v-else-if="['documents','grades','statistics'].includes(page)" class="link" @click="open(row.item)"><strong>{{ row.title }}</strong></button>
+          <button v-else-if="['documents','grades','statistics','tasks'].includes(page)" class="link" @click="open(row.item)"><strong>{{ row.title }}</strong></button>
           <strong v-else>{{ row.title }}</strong><p class="muted">{{ row.detail }}</p></div>
         <small class="muted">{{ row.status }}</small>
         <button v-if="page === 'tasks' && row.item.stage === 'DRAFT' && roles.some(r => ['最高管理', '管理员'].includes(r))" class="btn" :disabled="busy" @click="changeState(row.item)">启动任务</button>

@@ -54,7 +54,7 @@ public final class FormalTaskService {
                            String finalCuratorId, boolean finalized,
                            int assigned, int submitted, List<Assignment> assignments) { }
     public record TaskView(String taskId, String name, String guideVersion, Instant deadline,
-                           Stage stage, List<ItemView> items) { }
+                           Stage stage, List<String> curatorIds, List<ItemView> items) { }
 
     public Mutation create(String teamId, String actorId, CreateInput input) {
         if (input == null) throw FormalProblem.invalid("请提供任务配置");
@@ -222,7 +222,7 @@ public final class FormalTaskService {
                             active.size(), (int) active.stream().filter(a -> a.progress() == Progress.SUBMITTED).count(), visible));
                 }
                 if (!items.isEmpty()) results.add(new TaskView(task.id(), task.name(), task.guideVersion(),
-                        task.deadline(), task.stage(), List.copyOf(items)));
+                        task.deadline(), task.stage(), manages ? task.curatorIds() : List.of(), List.copyOf(items)));
             }
             return List.copyOf(results);
         });
