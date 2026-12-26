@@ -1,0 +1,25 @@
+﻿@startuml
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Microsoft YaHei
+actor "管理员" as R0
+actor "裁定员" as R1
+actor "标注员" as R2
+rectangle "法律论证标注与教学支持系统" {
+  usecase "UC-L22\n查看定稿结果" as L22
+  usecase "UC-L23\n导出标注数据与图示" as L23
+  usecase "UC-L24\n查看历史版本与导出记录" as L24
+  usecase "UC-L25\n监测标注一致性" as L25
+  usecase "UC-L28\n导入已有标注成果" as L28
+}
+R0 -- L22
+R1 -- L22
+R2 -- L22
+R0 -- L23
+R0 -- L24
+R1 -- L24
+R2 -- L24
+R0 -- L25
+R1 -- L25
+R0 -- L28
+@enduml

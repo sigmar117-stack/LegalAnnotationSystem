@@ -1,0 +1,24 @@
+﻿@startuml
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Microsoft YaHei
+actor "申请人" as R0
+actor "账号持有人" as R1
+actor "已登录用户" as R2
+actor "已登录标注用户" as R3
+actor "团体成员" as R4
+rectangle "法律论证标注与教学支持系统" {
+  usecase "UC-A01\n申请系统账号" as A01
+  usecase "UC-A02\n登录系统" as A02
+  usecase "UC-A03\n退出系统" as A03
+  usecase "UC-L01\n创建团体" as L01
+  usecase "UC-L02\n申请加入团体" as L02
+  usecase "UC-L03\n切换团体" as L03
+}
+R0 -- A01
+R1 -- A02
+R2 -- A03
+R3 -- L01
+R3 -- L02
+R4 -- L03
+@enduml

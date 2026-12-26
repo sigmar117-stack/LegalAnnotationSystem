@@ -1,0 +1,19 @@
+﻿@startuml
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Microsoft YaHei
+actor "管理员" as R0
+actor "最高管理" as R1
+rectangle "法律论证标注与教学支持系统" {
+  usecase "UC-L04\n审核团体加入申请" as L04
+  usecase "UC-L05\n管理团体成员与身份" as L05
+  usecase "UC-L06\n重置团体身份码" as L06
+  usecase "UC-L07\n转交最高管理" as L07
+  usecase "UC-L08\n解散团体" as L08
+}
+R0 -- L04
+R0 -- L05
+R1 -- L06
+R1 -- L07
+R1 -- L08
+@enduml
