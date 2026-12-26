@@ -40,7 +40,10 @@ public record AnnotationService(JdbcTemplate db) implements FormalAnnotationAcce
             boolean from = inputs.contains(e.id()), to = outputs.contains(e.id());
             roles.put(e.id(), to ? (from ? "子结论" : "结论") : (from ? "前提" : "未连接"));
         }
-        return Map.of("roles",roles,"relations",snapshot.relations(),"version",Guide.VERSION);
+        var graphRelations = snapshot.relations().stream().map(r -> Map.of(
+            "relationId",r.relationId(),"kind",r.kind(),"args",r.args().stream()
+                .map(a -> Map.of("op",a.op(),"id",a.id())).toList())).toList();
+        return Map.of("roles",roles,"relations",graphRelations,"version",Guide.VERSION);
     }
 
     @Override public List<Group> exchangeGroups(Document document,Snapshot snapshot,Map<String,Object> graph) {

@@ -27,6 +27,11 @@ class GuideTest {
         assertEquals(0,Alignment.compare(Phase.CUT,List.of(a,example("b"))).percent().intValue());
     }
 
+    @Test void compiledGraphCanBeFrozenForSubmission() {
+        var graph = new AnnotationService(null).compile(document,example("a"));
+        assertEquals(graph,cn.edu.nju.legal.formal.FormalWorkspace.frozenMap(graph));
+    }
+
     @Test void draftMayContainPendingMatchButCannotSubmitIt() {
         var a=example("");
         var bad=new Snapshot("a","v","v1.2",a.elements(),List.of(new Relation("m","M",List.of(p("1"),p("2")))));
