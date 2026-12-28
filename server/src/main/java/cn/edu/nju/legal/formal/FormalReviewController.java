@@ -1,7 +1,6 @@
 package cn.edu.nju.legal.formal;
 
 import java.time.Instant;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import static cn.edu.nju.legal.formal.FormalTaskController.Success;
@@ -9,7 +8,6 @@ import static cn.edu.nju.legal.formal.FormalReview.*;
 import static cn.edu.nju.legal.formal.FormalReviewService.*;
 
 @RestController
-@Profile("formal-annotation")
 @RequestMapping("/api/formal/teams/{teamId}")
 public final class FormalReviewController {
     private final FormalReviewService service;

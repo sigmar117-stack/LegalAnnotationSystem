@@ -1,0 +1,14 @@
+.org-form { margin: 16px 0; }
+.org-form fieldset { padding: 16px; margin: 0; border: 0; display: grid; gap: 16px; min-width: 0; }
+.org-form .fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+.org-form input:not([type=checkbox]), .org-form textarea, .org-form .fields select { display: block; width: 100%; margin-top: 5px; }
+.org-form .btn { justify-self: start; }
+.org-form .option { display: inline-flex; align-items: center; margin: 6px 12px; }
+.assign { border-top: 1px solid var(--subtle); padding-top: 10px; }
+.assign > div { padding: 4px 24px; }
+.review-text { white-space: pre-wrap; max-height: 45vh; padding: 16px; border: 1px solid var(--line); overflow: auto; font: 17px/1.9 FangSong, serif; overflow-wrap: anywhere; }
+.review-text mark { background: #ddf4ff; }
+.org-main > .row, .org-main .row.actions { flex-wrap: wrap; }
+.org-form .wb-hint > p, .org-form .wb-hint > .row { margin-bottom: 10px; }
+.org-form .panes { grid-template-columns: repeat(auto-fit, minmax(min(305px, 100%), 1fr)); }
+.assign > div > label:last-child { display: block; margin-top: 8px; max-width: 360px; }

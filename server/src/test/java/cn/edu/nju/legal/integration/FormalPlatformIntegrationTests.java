@@ -229,7 +229,7 @@ class FormalPlatformIntegrationTests extends FormalPlatformTestSupport {
     }
 
     private Snapshot snapshot(String scope, String code) {
-        return new Snapshot(scope, revision, GUIDE, List.of(new Element("e1", 1, 0, 2, code, null)), List.of());
+        return new Snapshot(scope, revision, GUIDE, List.of(new Element("e1", code == null ? null : 1, 0, 2, code, null)), List.of());
     }
 
     private Requests race(Supplier<MvcResult> first, Supplier<MvcResult> second) throws Exception {

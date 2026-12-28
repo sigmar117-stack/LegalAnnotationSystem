@@ -35,7 +35,7 @@
 | --- | --- | --- | --- |
 | `POST G/tasks` | name、guideVersion、deadline、defaultCuratorId、curatorIds、items、requestId | taskId、stage、items | 本团管理员 |
 | `POST G/tasks/{id}/start` | requestId | taskId、stage、items | 本团管理员 |
-| `GET G/tasks` | 可选 stage，page 从 1 开始，size 默认 50、最多 200 | tasks、total | 本团有权用户，按身份裁剪 |
+| `GET G/tasks` | 可选 stage，page 从 1 开始，size 默认 50、最多 200 | tasks、total | 管理员和任务指定裁定员看到 curatorIds 及全体指派，其他标注员仅看到本人有效指派 |
 | `GET G/assignments` | 可选 progress，page 从 1 开始，size 默认 50、最多 200 | assignments、total | 标注员，仅本人 |
 | `PATCH G/task-items/{id}/assignments` | add、removeAssignmentIds、deadlineUpdates、requestId | item、assignments、stage、sourceSetRev | 本团管理员且篇目未定稿 |
 | `GET G/members/{id}/formal-handoff` | 无 | assignments、curatorResponsibilities | 本团管理员 |
@@ -80,7 +80,7 @@
 
 CUR2 必须是本团当前有效裁定员。原任务裁定授权撤销，新增或复用 CUR2；已定稿篇目的历史负责人和定稿保持冻结，未定稿篇目更新负责人，任务阶段、源集合版本和既有稿件保留。记录原因、操作者及受影响篇目。旧负责人后续不得以原裁定权限继续修改或读取候选；其他独立身份按原授权判断。
 
-平台通过 FormalTaskService.memberHandoff 查询完整责任。移除成员、本人退团或撤销身份前，必须在实际成员/身份修改的同一个 REQUIRED 数据库事务中调用 requireMemberHandoffComplete(teamId,actorId,memberId,removedRoles)，存在对应未交接责任时返回 INVALID_STATE。该方法允许本团管理员或当前成员本人执行自己的交接检查，实际成员操作权限仍由平台判断。FormalPlatformAccess.lockMembershipScope(teamId,mode) 是真实公共工程待接的团体成员权限锁：正式业务在校验身份及锁任务之前取得 SHARED，平台改变身份/成员时取得 EXCLUSIVE（例如 MySQL 团体稳定记录 FOR SHARE / FOR UPDATE）；锁保持至最外层事务完成。所有平台身份变更与正式任务写入使用一致锁顺序。
+平台通过 FormalTaskService.memberHandoff 查询完整责任。移除成员、本人退团或撤销身份前，必须在实际成员/身份修改的同一个 REQUIRED 数据库事务中调用 requireMemberHandoffComplete(teamId,actorId,memberId,removedRoles)，存在对应未交接责任时返回 INVALID_STATE。该方法允许本团管理员或当前成员本人执行自己的交接检查，实际成员操作权限仍由平台判断。FormalPlatformAccess.lockMembershipScope(teamId,mode) 使用团体成员权限锁：正式业务在校验身份及锁任务之前取得 SHARED，平台改变身份/成员时取得 EXCLUSIVE（例如 MySQL 团体稳定记录 FOR SHARE / FOR UPDATE）；锁保持至最外层事务完成。所有平台身份变更与正式任务写入使用一致锁顺序。
 
 ## 3. 分阶段复核与个人任务（阶段2）
 
@@ -91,12 +91,12 @@ CUR2 必须是本团当前有效裁定员。原任务裁定授权撤销，新增
 | `GET G/workspaces/annotation/{assignmentId}` | 返回 document（revisionId、text、reasonRange）、snapshot、layout、draftRev、phase、phaseContext、returnReason、allowedActions、submission | 本人有效指派；已交或截止后按授权只读 |
 | `PUT G/workspaces/annotation/{assignmentId}/draft` | expectedRev、phaseContext、requestId、snapshot、layout；返回 draftRev | 本人可编辑指派 |
 | `POST G/assignments/{id}/phase-submissions` | phase（CUT/ELEMENT）、draftRev、requestId，冻结该阶段副本 | 本人当前阶段可提交 |
-| `GET G/task-items/{id}/phase-review` | 查询参数 phase；返回 round（含 roundNo、phaseSourceRev）、candidates、ready、metric、submittedCount | 该篇指定复核裁定员 |
+| `GET G/task-items/{id}/phase-review` | 查询参数 phase；返回 round（含 roundNo、phaseSourceRev）、candidates、ready、metric、submittedCount、document | 该篇指定复核裁定员 |
 | `GET G/task-items/{id}/phase-review/history` | 查询参数 phase；返回只读轮次编号、人数、源版本、状态、current、指标、复核人、退回理由及时间；current=false 可区分因改派失效的旧 OPEN 轮次 | 该篇指定复核裁定员 |
 | `POST G/task-items/{id}/phase-review/decisions` | phase、roundNo、phaseSourceRev、decision（PASS/RETURN）、reason、confirmedSnapshot、requestId；返回复核记录及统一版本 | 负责该篇复核的裁定员 |
 | `POST G/assignments/{id}/submissions` | draftRev、requestId；返回正式提交回执 | 本人有效指派，完整阶段已通过 |
 
-工作台 snapshot 使用共同标注样例中的 scopeId、revisionId、guideVersion、elements、relations。当前正式模块约定个人稿 scopeId 为 assignmentId，统一复核稿 scopeId 为 taskItemId，公共快照适配时确认该语义。首次加载 draftRev=0，保存时原样携带 phaseContext；该令牌随切分／要素通过、退回或有效参与者变化而更新。旧令牌不能继续保存。当前阶段最近的退回理由在后续轮次收稿中保持可见，阶段通过后清除。分步复核未收齐时 candidates 为空且 metric 为空，仅返回 submittedCount 和轮次信息；收齐后才返回稿件，兼任标注员的裁定员也适用。布局单独保存。示例（不含真实案件信息）：
+工作台 snapshot 使用共同标注样例中的 scopeId、revisionId、guideVersion、elements、relations。当前正式模块约定个人稿 scopeId 为 assignmentId，统一复核稿 scopeId 为 taskItemId。首次加载 draftRev=0，保存时原样携带 phaseContext；该令牌随切分／要素通过、退回或有效参与者变化而更新。旧令牌不能继续保存。当前阶段最近的退回理由在后续轮次收稿中保持可见，阶段通过后清除。分步复核未收齐时 candidates 为空且 metric 为空，仅返回 submittedCount 和轮次信息；收齐后才返回稿件，兼任标注员的裁定员也适用。布局单独保存。示例（不含真实案件信息）：
 
 ```json
 {

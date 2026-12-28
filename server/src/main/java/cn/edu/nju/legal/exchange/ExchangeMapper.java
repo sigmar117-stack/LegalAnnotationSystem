@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import static cn.edu.nju.legal.exchange.ExchangeData.*;
 
+@org.apache.ibatis.annotations.Mapper
 public interface ExchangeMapper {
     record Key(String teamId,String id) { }
     record RequestKey(String teamId,String actorId,String requestId) { }

@@ -1,6 +1,7 @@
 package cn.edu.nju.legal.integration;
 
 import cn.edu.nju.legal.LegalApplication;
+import cn.edu.nju.legal.document.DocumentService;
 import cn.edu.nju.legal.exchange.ExchangeData;
 import cn.edu.nju.legal.exchange.JacksonExchangeJson;
 import cn.edu.nju.legal.formal.FormalReview;
@@ -35,13 +36,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.http.HttpMethod.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    classes = {LegalApplication.class, FormalPlatformTestSupport.TestRules.class},
+    classes = LegalApplication.class,
     properties = "server.address=127.0.0.1")
 @EnabledIfEnvironmentVariable(named = "LEGAL_FORMAL_TEST_DB_URL", matches = ".+")
 class FormalWorkflowAcceptanceTests extends FormalPlatformTestSupport {
     @LocalServerPort int port;
 
-    record Sample(String revision, String text) {
+    record Sample(String documentId, String revision, String title, String text) {
         int split() { return text.indexOf('。') + 1; }
     }
 
@@ -65,12 +66,18 @@ class FormalWorkflowAcceptanceTests extends FormalPlatformTestSupport {
         curator = session("cur1@test.local");
         annotators = List.of(session("ann1@test.local"), session("ann2@test.local"));
         String outsider = session("owner-b@test.local");
-        Sample first = sample("合成交货争议", "𠀀已交货。乙应付款。");
-        Sample second = sample("合成还款争议", "丙已还款。丁确认收讫。");
+        Sample first = importDocument("合成交货争议", "𠀀已交货。乙应付款。", true);
+        Sample second = importDocument("合成还款争议", "丙已还款。丁确认收讫。", false);
         JsonNode task = createAndStart(List.of(first, second));
         Item a = item(task, first);
         Item b = item(task, second);
         String taskId = task.path("taskId").asText();
+        String revisedText = "甲已交货。乙已经付款。";
+        var revisionInput = new DocumentService.Input(first.revision(), null, first.title(), "判决书",
+            revisedText, 0, revisedText.length(), Map.of());
+        JsonNode revised = ok(PUT, scope("/documents/" + first.documentId()), manager, revisionInput, 200);
+        assertNotEquals(first.revision(), revised.path("revisionId").asText());
+        assertEquals(revisedText, revised.path("text").asText());
 
         reject(GET, scope(a.path() + "/candidates"), curator, null, 409, "INVALID_STATE");
         reject(GET, scope(workspacePath(a.assignments().get(0))), annotators.get(1), null, 403, "FORBIDDEN");
@@ -87,6 +94,7 @@ class FormalWorkflowAcceptanceTests extends FormalPlatformTestSupport {
                 collect(item, Phase.CUT, false);
             }
             decide(item, Phase.CUT, Decision.PASS);
+            if (item == a) rejectInvalidLabel(item);
             collect(item, Phase.ELEMENT, false);
             decide(item, Phase.ELEMENT, Decision.PASS);
             for (int i = 0; i < annotators.size(); i++) {
@@ -98,7 +106,7 @@ class FormalWorkflowAcceptanceTests extends FormalPlatformTestSupport {
                 assertEquals(receipt, ok(POST, scope("/assignments/" + assignment + "/submissions"), annotators.get(i), submit, 200));
             }
         }
-        System.out.println("ACCEPTANCE two documents: independent candidates, CUT return/retry, ELEMENT pass, RELATION and formal submission replay");
+        System.out.println("ACCEPTANCE two documents: import, frozen revision, v1.2 validation, CUT return/retry, ELEMENT pass and formal submission replay");
 
         String finalA = adjudicate(a, true, "REVIEWING");
         String finalB = adjudicate(b, false, "OUTPUT");
@@ -167,8 +175,35 @@ class FormalWorkflowAcceptanceTests extends FormalPlatformTestSupport {
         System.out.println("ACCEPTANCE two documents: adjudication, disputes, per-item finals, archive checksums and revision-safe multipart reimport");
     }
 
-    private Sample sample(String title, String text) {
-        return new Sample(insertDocument(title, text), text);
+    private Sample importDocument(String title, String text, boolean upload) {
+        Object source = Map.of("text", text);
+        if (upload) {
+            var fields = new LinkedMultiValueMap<String, Object>();
+            fields.add("file", new ByteArrayResource(text.getBytes(StandardCharsets.UTF_8)) {
+                @Override public String getFilename() { return "synthetic-judgment.txt"; }
+            });
+            source = fields;
+        }
+        JsonNode preview = ok(POST, scope("/previews"), manager, source, 200);
+        assertEquals(text, preview.path("text").asText());
+        var input = new DocumentService.Input(null, preview.path("previewId").asText(), title, "判决书", text,
+            preview.path("reasonStart").asInt(), preview.path("reasonEnd").asInt(), Map.of());
+        JsonNode document = ok(POST, scope("/documents"), manager, input, 201);
+        assertEquals(text, document.path("text").asText());
+        return new Sample(document.path("documentId").asText(), document.path("revisionId").asText(), title, text);
+    }
+
+    private void rejectInvalidLabel(Item item) {
+        String assignment = item.assignments().get(0);
+        String path = scope(workspacePath(assignment));
+        String annotator = annotators.get(0);
+        JsonNode state = ok(GET, path, annotator, null, 200);
+        var invalid = new Snapshot(assignment, item.document().revision(), GUIDE, List.of(
+            new Element("e1", null, 0, item.document().split(), "INVALID", null),
+            new Element("e2", 1, item.document().split(), item.document().text().length(), "SM", "SM-C")), List.of());
+        JsonNode rejected = reject(PUT, path + "/draft", annotator, new FormalWorkspaceService.SaveInput(
+            state.path("draftRev").asLong(), state.path("phaseContext").asText(), id(), invalid, Map.of()), 422, "INVALID_ARGUMENT");
+        assertTrue(rejected.path("issues").findValuesAsText("reason").contains("INVALID_LABEL"));
     }
 
     private JsonNode createAndStart(List<Sample> documents) {
@@ -287,8 +322,8 @@ class FormalWorkflowAcceptanceTests extends FormalPlatformTestSupport {
 
     private Snapshot snapshot(Item item, String scope, Phase phase) {
         int split = item.document().split();
-        var elements = List.of(new Element("e1", 1, 0, split, phase == Phase.CUT ? null : "SF", null),
-            new Element("e2", 2, split, item.document().text().length(), phase == Phase.CUT ? null : "SM",
+        var elements = List.of(new Element("e1", phase == Phase.CUT ? null : 1, 0, split, phase == Phase.CUT ? null : "SF", null),
+            new Element("e2", phase == Phase.CUT ? null : 2, split, item.document().text().length(), phase == Phase.CUT ? null : "SM",
                 phase == Phase.CUT ? null : "SM-C"));
         List<Relation> relations = phase == Phase.RELATION ? List.of(new Relation("r1", "S",
             List.of(new Ref("proposition", "e1"), new Ref("proposition", "e2")))) : List.of();

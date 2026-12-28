@@ -11,6 +11,7 @@ const router = createRouter({
   ],
 })
 if (import.meta.env.DEV || import.meta.env.MODE === 'showcase') {
+  router.addRoute({ path: '/demo/workbench', component: () => import('../demo/EditorDemo.vue'), meta: { demo: true } })
   router.addRoute({ path: '/demo', component: () => import('../demo/Workspace.vue'), meta: { demo: true } })
 }
 

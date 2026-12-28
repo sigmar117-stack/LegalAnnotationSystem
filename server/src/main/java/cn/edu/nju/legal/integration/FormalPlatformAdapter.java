@@ -1,11 +1,12 @@
 package cn.edu.nju.legal.integration;
 
+import cn.edu.nju.legal.annotation.Guide;
 import cn.edu.nju.legal.common.AuditService;
 import cn.edu.nju.legal.formal.FormalPlatformAccess;
+import cn.edu.nju.legal.formal.FormalProblem;
 import cn.edu.nju.legal.team.TeamAccess;
 import java.time.Instant;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,18 +15,17 @@ final class FormalPlatformAdapter implements FormalPlatformAccess {
     private final TeamAccess teams;
     private final JdbcTemplate jdbc;
     private final AuditService audit;
-    private final Set<String> guideVersions;
 
-    FormalPlatformAdapter(TeamAccess teams, JdbcTemplate jdbc, AuditService audit, List<String> guideVersions) {
+    FormalPlatformAdapter(TeamAccess teams, JdbcTemplate jdbc, AuditService audit) {
         this.teams = teams;
         this.jdbc = jdbc;
         this.audit = audit;
-        this.guideVersions = Set.copyOf(guideVersions);
     }
 
     @Override
     public void lockMembershipScope(String teamId, MembershipLock mode) {
-        teams.lockMembershipScope(teamId, mode == MembershipLock.SHARED);
+        if (!"ACTIVE".equals(teams.lockMembershipScope(teamId, mode == MembershipLock.SHARED).status()))
+            throw FormalProblem.forbidden();
     }
 
     @Override
@@ -47,6 +47,7 @@ final class FormalPlatformAdapter implements FormalPlatformAccess {
             SELECT r.id, d.title, r.confirmed, d.status, d.id AS document_id
             FROM document_revision r JOIN document d ON d.id = r.document_id
             WHERE r.id = ? AND d.org_type = 'TEAM' AND d.org_id = ?
+            FOR SHARE
             """, (row, index) -> new Revision(row.getString("id"), row.getString("title"),
                 row.getBoolean("confirmed"), "ARCHIVED".equals(row.getString("status")),
                 row.getString("document_id")), revisionId, teamId).stream().findFirst();
@@ -54,7 +55,7 @@ final class FormalPlatformAdapter implements FormalPlatformAccess {
 
     @Override
     public boolean guideAvailable(String teamId, String guideVersion) {
-        return guideVersions.contains(guideVersion);
+        return Guide.VERSION.equals(guideVersion);
     }
 
     @Override

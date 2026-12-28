@@ -89,8 +89,8 @@ try {
     if ($PlatformOnly) {
         $connection = @('--no-defaults', '--protocol=tcp', '--host=127.0.0.1', "--port=$port", '--user=root', '--default-character-set=utf8mb4')
         $fixtures = @(
-            @{ Database = 'platform_test'; Variable = 'LEGAL_TEST_DB_URL'; Scripts = @('01-platform.sql') },
-            @{ Database = 'formal_platform_test'; Variable = 'LEGAL_FORMAL_TEST_DB_URL'; Scripts = @('01-platform.sql','03-formal.sql') }
+            @{ Database = 'platform_test'; Variable = 'LEGAL_TEST_DB_URL'; Scripts = @('01-platform.sql','03-formal.sql','04-teaching.sql') },
+            @{ Database = 'formal_platform_test'; Variable = 'LEGAL_FORMAL_TEST_DB_URL'; Scripts = @('01-platform.sql','03-formal.sql','04-teaching.sql') }
         )
         if ($MeasureHandoff) { $fixtures = @($fixtures[1]) }
         $savedEnvironment = @{}

@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 
 /** MyBatis mapping for the four stage-one tables and mutation receipts. */
+@org.apache.ibatis.annotations.Mapper
 public interface FormalTaskMapper {
     record TaskKey(String teamId, String taskId) { }
     record ItemKey(String teamId, String itemId) { }

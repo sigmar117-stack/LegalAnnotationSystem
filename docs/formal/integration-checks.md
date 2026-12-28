@@ -76,7 +76,7 @@ CAP-01 使用高度重复的合成文本验证边界条件及完整性，归档�
 
 ### PR #4 平台接线
 
-`codex/formal-platform-integration` 接入 PR #4 的 `4914dc5` 和正式模块的 `64e4a9f`。默认启动注册任务与成员交接接口，部署数据库需应用 `01-platform.sql`、`03-formal.sql`。任务使用正式域会话、团体有效角色和数据库中的文书修订元数据。可通过 `legal.formal.guide-versions` 配置指南版本，默认 `v1.2`。
+`codex/formal-platform-integration` 基于 PR #4 的 `4914dc5` 和正式模块的 `64e4a9f` 完成平台接线。任务使用正式域会话、团体有效角色和数据库中的文书修订元数据。
 
 平台变更持有同一个团体行的独占锁，先由真实守卫检查相应正式责任，再更新角色或成员状态并写成功审计。守卫要求加入已有事务，正式 Mapper 共享数据源和事务管理器。只有撤销标注员或裁定员角色会触发正式责任检查；有未交接责任返回 `409 INVALID_STATE`。
 
@@ -90,7 +90,11 @@ pwsh -File server/scripts/test-formal-integration.ps1 -PlatformOnly
 
 本机使用 MySQL 8.0.46 通过 21 项 Maven 测试，含平台原有 8 项 MySQL 场景和 4 项新增联合测试，无跳过。提交先行时，撤权等待事务提交后返回 `409 INVALID_STATE`；撤权先行时，等待中的正式提交重新校验权限后返回 `403 FORBIDDEN`。
 
-部署工作台、裁定与交换接口时，提供真实 `FormalAnnotationAccess` 实现并启用 Spring profile `formal-annotation`。规则模块与正式前端接入后，再验收从两篇任务创建到定稿、图片组合归档和再导入的浏览器流程。
+### 接入 PR #6 双系统
+
+联调分支引入 PR #6 的 `32f2aea`，包含 v1.2 规则、文书导入与修订、正式及教学前端。正式域统一由 `FormalPlatformConfiguration` 装配任务、工作台、裁定、交换和交接守卫，启动时使用实际 `AnnotationService`。平台异常处理统一返回 `FormalProblem` 的状态码和详情。新库按 `01-platform.sql`、`03-formal.sql`、`04-teaching.sql` 的顺序初始化。
+
+联调保留按撤销角色筛选待交接任务的实现。使用 PR #5 的双篇用例及并发用例复测，新增真实 TXT 上传、粘贴导入、非法标签拒绝和新增修订后继续读取原冻结正文的检查。本地启动和浏览器验收命令见 [项目 README](../../README.md)。
 
 ### 双篇后端端到端验收
 
@@ -98,16 +102,16 @@ pwsh -File server/scripts/test-formal-integration.ps1 -PlatformOnly
 pwsh -File server/scripts/test-formal-integration.ps1 -PlatformOnly -ReportPath ./formal-workflow.log
 ```
 
-脚本启动隔离 MySQL，在临时库应用 `01-platform.sql` 和 `03-formal.sql`，并在回环地址启动 Spring Boot。平台原有回归和下列真 HTTP 场景一并执行，失败返回非零退出码。
+脚本启动隔离 MySQL，在临时库应用平台、正式标注和教学表结构，并在回环地址启动 Spring Boot。平台原有回归和下列真实 HTTP 场景一并执行，失败返回非零退出码。
 
-- 管理员用两篇冻结合成正文创建并启动任务。两名标注员分别登录并完成 CUT、ELEMENT、RELATION。验证跨团访问、稿件隔离、过期草稿版本、退回后重交和正式提交幂等重放。
+- 管理员上传 TXT 和粘贴文本，确认两篇文书后创建并启动任务。创建新修订后，进行中的任务仍读取原冻结正文。两名标注员分别登录并完成 CUT、ELEMENT、RELATION，验证 v1.2 标签校验、跨团保护、稿件隔离、过期草稿版本、退回重交和正式提交幂等重放。
 - 裁定员读取两份独立候选，登记并解决争议，逐篇定稿。最后一篇完成后，任务进入 OUTPUT。
 - 管理员导出两篇定稿，核对 ZIP 下载头、整包和各文件摘要，以及 JSON、CSV、XLSX、图示输入。验证另一团体无法下载。
 - 向错误修订导入时拒绝。向同修订的另一指派导入时，CUT 恢复切分而不导入关系，RELATION 恢复关系和引用。含扩展汉字的正文验证 Unicode 码点与 UTF-16 区间往返，导入仅更新草稿。
 
-用例预置合成正文和测试规则，真实接入包括 HTTP 会话、控制器、守卫、MyBatis 和 MySQL。浏览器渲染、文书导入接口和真实指南规则另行验收。
+用例使用合成正文，经真实文书接口与 v1.2 规则运行。HTTP 会话、控制器、守卫、MyBatis 和 MySQL 均使用生产装配。
 
-双篇流程初测与复测均通过。守卫优化后再次通过 24 项联合验收，新增覆盖双角色范围、无关角色保留、跨团筛选、已定稿篇目与失效指派。单独计时的交接测量由下方命令执行。
+接入 PR #6 后联合验收 34 项通过，含双篇真实 HTTP 流程、两种撤权与提交的并发顺序及 6 项标注规则测试。单独执行交接测量后，1、20、100 个任务场景均保持每次 8 条 SELECT，9 个样本均由 MySQL 确认实际团体主键行锁等待。原有正式模块回归及 28 项前端单测通过，Vite 生产构建和 Spring Boot 打包成功。用打包后的服务、独立 MySQL 和 Edge 复跑正式与教学的 HTTP 和浏览器脚本均通过，覆盖正式页面图示归档、教学发布及成绩反馈。
 
 ### 交接守卫查询和锁等待基线
 

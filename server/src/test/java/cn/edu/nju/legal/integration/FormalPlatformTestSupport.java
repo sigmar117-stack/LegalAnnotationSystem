@@ -2,19 +2,15 @@ package cn.edu.nju.legal.integration;
 
 import cn.edu.nju.legal.LegalApplication;
 import cn.edu.nju.legal.auth.TestIdentitySeeder;
-import cn.edu.nju.legal.formal.FormalAnnotationAccess;
-import cn.edu.nju.legal.formal.FormalReview;
 import cn.edu.nju.legal.formal.FormalTaskService;
 import cn.edu.nju.legal.team.TeamSeeder;
 import cn.edu.nju.legal.team.TeamService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -23,10 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -35,13 +28,11 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import static cn.edu.nju.legal.formal.FormalWorkspace.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
-@SpringBootTest(classes = {LegalApplication.class, FormalPlatformTestSupport.TestRules.class})
+@SpringBootTest(classes = LegalApplication.class)
 @AutoConfigureMockMvc
-@ActiveProfiles("formal-annotation")
 abstract class FormalPlatformTestSupport {
     static final String OWNER = "u-admin";
     static final String FIRST = "u-ann1";
@@ -169,29 +160,4 @@ abstract class FormalPlatformTestSupport {
         assertEquals("INVALID_STATE", body(result).path("code").asText());
     }
 
-    @TestConfiguration(proxyBeanMethods = false)
-    static class TestRules {
-        @Bean
-        FormalAnnotationAccess testAnnotationAccess(JdbcTemplate jdbc) {
-            return new FormalAnnotationAccess() {
-                @Override public Optional<Document> document(String team, String revision) {
-                    return jdbc.query("""
-                        SELECT r.id, r.text, r.reason_start, r.reason_end FROM document_revision r
-                        JOIN document d ON d.id=r.document_id
-                        WHERE d.org_type='TEAM' AND d.org_id=? AND r.id=?
-                        """, (row, index) -> new Document(row.getString(1), row.getString(2),
-                        new Range(row.getInt(3), row.getInt(4))), team, revision).stream().findFirst();
-                }
-                @Override public List<Issue> validate(Document d, Snapshot s, Phase p, boolean complete) { return List.of(); }
-                @Override public Metric compare(Document d, Phase p, String guide, List<Snapshot> candidates) {
-                    return new Metric("integration-fixture", p == Phase.CUT ? BigDecimal.ZERO : BigDecimal.valueOf(100));
-                }
-                @Override public FormalReview.DifferenceReport differences(Document d, List<Submission> candidates) {
-                    return new FormalReview.DifferenceReport("integration-fixture", List.of());
-                }
-                @Override public Map<String, Object> compile(Document d, Snapshot s) { return Map.of(); }
-                @Override public List<Group> exchangeGroups(Document d, Snapshot s, Map<String, Object> graph) { return List.of(); }
-            };
-        }
-    }
 }
