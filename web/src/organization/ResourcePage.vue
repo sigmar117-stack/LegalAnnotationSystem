@@ -1,6 +1,7 @@
 <script setup>
 import { newId } from '../id.js'
-import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { RefreshCw, Search } from '@lucide/vue'
 import { request } from '../api/request.js'
 import { assignmentRow, formalList, localTime, taskRow } from '../api/formal.js'
@@ -12,6 +13,8 @@ import { pages } from './navigation.js'
 
 const { scope, page, roles } = defineProps({ scope: String, page: String, roles: Array })
 const emit = defineEmits(['expired'])
+const route = useRoute()
+const router = useRouter()
 const TaskDetails = defineAsyncComponent(() => import('./TaskDetails.vue'))
 const ResultsPanel = defineAsyncComponent(() => import('./ResultsPanel.vue'))
 const formOpen = ref(false)
@@ -28,8 +31,16 @@ function open(record = null) {
   formOpen.value = true
   notice.value = ''
 }
-async function done(message) {
+function close() {
   formOpen.value = false
+  if (page === 'tasks' && route.query.task) {
+    const query = { ...route.query }
+    delete query.task
+    return router.replace({ query })
+  }
+}
+async function done(message) {
+  await close()
   notice.value = message || { documents: '文书已入库。', exercises: '练习已发布。', tasks: '任务已创建。' }[page]
   await reload()
 }
@@ -58,6 +69,9 @@ const error = ref('')
 const rows = ref([])
 const term = ref('')
 const filtered = computed(() => rows.value.filter(row => [row.title, row.detail, row.status].join(' ').includes(term.value.trim())))
+const linkedTask = computed(() => page === 'tasks' && typeof route.query.task === 'string'
+  ? rows.value.find(row => row.item.taskId === route.query.task)?.item : null)
+watch(linkedTask, task => { if (task) open(task) })
 
 function display(item) {
   switch (page) {
@@ -107,7 +121,7 @@ onMounted(reload)
   <p v-if="notice" role="status">{{ notice }}</p>
   <template v-if="formOpen && !$route.query.work">
     <DocumentForm :manager="!!create" v-if="page === 'documents'" :scope="scope" :item="item" @expired="emit('expired')" @close="formOpen = false" @done="done" />
-    <TaskDetails v-else-if="page === 'tasks' && item" :scope="scope" :task="item" @expired="emit('expired')" @close="formOpen = false" @done="done" />
+    <TaskDetails v-else-if="page === 'tasks' && item" :scope="scope" :task="item" @expired="emit('expired')" @close="close" @done="done" />
     <ResultsPanel v-else-if="['grades','statistics'].includes(page)" :scope="scope" :item="item" :teacher="page === 'statistics'"
       @expired="emit('expired')" @close="formOpen = false" />
     <PublishForm v-else :item="item" :scope="scope" :formal="page === 'tasks'" @expired="emit('expired')" @close="formOpen = false" @done="done" />

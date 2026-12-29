@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 
@@ -20,6 +21,8 @@ public class DocumentService {
     public record Detail(String documentId,String revisionId,String title,String kind,String text,
                          int reasonStart,int reasonEnd,Map<String,String> meta,int revisionNo) {}
     public record Summary(String documentId,String revisionId,String title,String kind,String status,boolean answerReady) {}
+    public record FormalRevision(String documentId, String revisionId, String title, boolean confirmed,
+                                 boolean archived) {}
     private final JdbcTemplate db;
     private final ClassDirectory classes;
     private final TeamAccess teams;
@@ -59,6 +62,22 @@ public class DocumentService {
         return query("CLASS",classId,"r.id=?",revisionId,true);
     }
 
+    public Optional<Detail> findConfirmedFormalRevision(String teamId, String revisionId) {
+        return findConfirmedRevision("TEAM", teamId, "r.id=?", revisionId, true);
+    }
+
+    /** Read and protect the reference until the caller's task transaction commits. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<FormalRevision> lockFormalRevision(String teamId, String revisionId) {
+        return db.query("""
+            SELECT d.id, r.id, d.title, r.confirmed, d.status
+            FROM document_revision r JOIN document d ON d.id = r.document_id
+            WHERE d.org_type = 'TEAM' AND d.org_id = ? AND r.id = ?
+            FOR SHARE
+            """, (row, index) -> new FormalRevision(row.getString(1), row.getString(2), row.getString(3),
+                row.getBoolean(4), "ARCHIVED".equals(row.getString(5))), teamId, revisionId).stream().findFirst();
+    }
+
     private Map<String,String> meta(String value) {
         if (value==null) return Map.of();
         try { return json.readValue(value,new TypeReference<>() {}); }
@@ -66,6 +85,12 @@ public class DocumentService {
     }
 
     private Detail query(String type,String scope,String condition,String key,boolean includeArchived) {
+        return findConfirmedRevision(type,scope,condition,key,includeArchived)
+            .orElseThrow(() -> ApiException.notFound("未找到该文书修订"));
+    }
+
+    private Optional<Detail> findConfirmedRevision(String type,String scope,String condition,String key,
+                                                   boolean includeArchived) {
         return db.query("""
             SELECT d.id,r.id,d.title,d.case_kind,r.text,r.reason_start,r.reason_end,d.meta,r.revision_no
               FROM document d JOIN document_revision r ON r.document_id=d.id
@@ -73,7 +98,7 @@ public class DocumentService {
             """ + condition + " ORDER BY r.revision_no DESC LIMIT 1",
             (r,i)->new Detail(r.getString(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5),
                 r.getInt(6),r.getInt(7),meta(r.getString(8)),r.getInt(9)), type,scope,includeArchived,key)
-            .stream().findFirst().orElseThrow(() -> ApiException.notFound("未找到该文书修订"));
+            .stream().findFirst();
     }
 
     private void lock(Scope scope,String id) {

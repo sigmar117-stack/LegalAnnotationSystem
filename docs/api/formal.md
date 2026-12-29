@@ -41,6 +41,8 @@
 | `GET G/members/{id}/formal-handoff` | 无 | assignments、curatorResponsibilities | 本团管理员 |
 | `PATCH G/tasks/{id}/curators` | fromUserId、toUserId、reason、requestId | taskId、stage、items | 本团管理员，任务未进入 OUTPUT |
 
+成员页可用 `formal-handoff` 查询当前的标注指派与裁定责任，并按返回的 `taskId` 打开任务进行改派。实际撤销身份或移除成员时，服务端仍在写事务内按本次操作重新核对待交接责任。
+
 创建正式任务请求样例（测试身份见 [验收场景](../examples/formal/scenarios.json)）。
 
 ```json

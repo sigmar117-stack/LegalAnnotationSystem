@@ -171,6 +171,11 @@ class FormalWorkflowAcceptanceTests extends FormalPlatformTestSupport {
         assertEquals("e1", relationDraft.at("/snapshot/relations/0/args/0/id").asText());
         assertEquals("e2", relationDraft.at("/snapshot/relations/0/args/1/id").asText());
         assertTrue(relationDraft.path("submission").isNull());
+        JsonNode archived = ok(DELETE, scope("/documents/" + first.documentId()), manager, null, 200);
+        assertEquals("ARCHIVED", archived.path("status").asText());
+        JsonNode afterArchive = ok(GET, scope(workspacePath(assignment)), annotators.get(0), null, 200);
+        assertEquals(first.revision(), afterArchive.at("/document/revisionId").asText());
+        assertEquals(first.text(), afterArchive.at("/document/text").asText());
         assertEquals(2, ok(GET, scope("/finals?taskId=" + taskId), manager, null, 200).path("total").asInt());
         System.out.println("ACCEPTANCE two documents: adjudication, disputes, per-item finals, archive checksums and revision-safe multipart reimport");
     }

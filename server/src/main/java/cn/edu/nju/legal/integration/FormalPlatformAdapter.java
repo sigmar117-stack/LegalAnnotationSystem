@@ -2,6 +2,7 @@ package cn.edu.nju.legal.integration;
 
 import cn.edu.nju.legal.annotation.Guide;
 import cn.edu.nju.legal.common.AuditService;
+import cn.edu.nju.legal.document.DocumentService;
 import cn.edu.nju.legal.formal.FormalPlatformAccess;
 import cn.edu.nju.legal.formal.FormalProblem;
 import cn.edu.nju.legal.team.TeamAccess;
@@ -9,16 +10,15 @@ import java.time.Instant;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 final class FormalPlatformAdapter implements FormalPlatformAccess {
     private final TeamAccess teams;
-    private final JdbcTemplate jdbc;
+    private final DocumentService documents;
     private final AuditService audit;
 
-    FormalPlatformAdapter(TeamAccess teams, JdbcTemplate jdbc, AuditService audit) {
+    FormalPlatformAdapter(TeamAccess teams, DocumentService documents, AuditService audit) {
         this.teams = teams;
-        this.jdbc = jdbc;
+        this.documents = documents;
         this.audit = audit;
     }
 
@@ -43,14 +43,9 @@ final class FormalPlatformAdapter implements FormalPlatformAccess {
 
     @Override
     public Optional<Revision> revision(String teamId, String revisionId) {
-        return jdbc.query("""
-            SELECT r.id, d.title, r.confirmed, d.status, d.id AS document_id
-            FROM document_revision r JOIN document d ON d.id = r.document_id
-            WHERE r.id = ? AND d.org_type = 'TEAM' AND d.org_id = ?
-            FOR SHARE
-            """, (row, index) -> new Revision(row.getString("id"), row.getString("title"),
-                row.getBoolean("confirmed"), "ARCHIVED".equals(row.getString("status")),
-                row.getString("document_id")), revisionId, teamId).stream().findFirst();
+        return documents.lockFormalRevision(teamId, revisionId)
+            .map(value -> new Revision(value.revisionId(), value.title(), value.confirmed(),
+                value.archived(), value.documentId()));
     }
 
     @Override

@@ -272,7 +272,8 @@ public final class FormalTaskService {
 
     private MemberHandoff handoffView(String teamId, String memberId) {
         requireIdentifier(memberId, "成员号", 128);
-        List<FormalTask> locked = store.findByTeam(teamId).stream().map(FormalTask::id).sorted()
+        var scope = new FormalTaskStore.HandoffScope(teamId, memberId, true, true);
+        List<FormalTask> locked = store.findHandoffTaskIds(scope).stream().sorted()
                 .map(id -> lock(teamId, id)).toList();
         List<CuratorResponsibility> curators = locked.stream()
                 .filter(t -> t.hasCuratorHandoff(memberId))

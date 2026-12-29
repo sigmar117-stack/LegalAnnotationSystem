@@ -70,6 +70,7 @@
 
 - 存储表：`document`（归属 `org_type` = `TEAM`/`CLASS` + `org_id`、标题、案例类型 `case_kind`、元信息 `meta` JSON、状态 `ACTIVE`/`ARCHIVED`）与 `document_revision`（不可变正文、理由范围、`revision_no`、`confirmed`）。
 - 读取冻结正文：按 `revisionId` 取 `document_revision` 与所属 `document`，得到标题、`documentId`、正文 `text`、理由范围 `reason_start`/`reason_end`、`confirmed` 与归档状态。
+- 正式任务通过 `DocumentService.lockFormalRevision` 在事务内读取并锁定本团修订引用。工作台、裁定与导出通过文书服务读取本团已确认的冻结正文，教学侧继续按班级读取修订。
 - `reason_start`/`reason_end` 与工作台编辑区间一致，为全文 UTF-16 码元下标、左闭右开；交换文件和导出使用 Unicode 码点，由交换模块换算并验证扩展汉字往返。
 - 正文或理由范围变化时新增 `document_revision` 行（新 `revisionId`），旧修订继续供在途任务和已发布练习读取；冻结后不得修改正文空白。
 - 已被任务、标注或已发布练习引用的文书只能归档（`status='ARCHIVED'`），未引用文书才可删除；归档不影响已引用修订的读取。

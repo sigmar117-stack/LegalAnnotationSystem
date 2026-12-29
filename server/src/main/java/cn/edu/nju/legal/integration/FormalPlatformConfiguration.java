@@ -4,6 +4,7 @@ import cn.edu.nju.legal.auth.AuthService;
 import cn.edu.nju.legal.auth.SessionCookies;
 import cn.edu.nju.legal.auth.SystemDomain;
 import cn.edu.nju.legal.common.AuditService;
+import cn.edu.nju.legal.document.DocumentService;
 import cn.edu.nju.legal.exchange.ExchangeMapper;
 import cn.edu.nju.legal.exchange.ExchangeService;
 import cn.edu.nju.legal.exchange.JacksonExchangeJson;
@@ -35,7 +36,6 @@ import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -43,8 +43,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Configuration(proxyBeanMethods = false)
 class FormalPlatformConfiguration {
     @Bean
-    FormalPlatformAccess formalPlatformAccess(TeamAccess teams, JdbcTemplate jdbc, AuditService audit) {
-        return new FormalPlatformAdapter(teams, jdbc, audit);
+    FormalPlatformAccess formalPlatformAccess(TeamAccess teams, DocumentService documents, AuditService audit) {
+        return new FormalPlatformAdapter(teams, documents, audit);
     }
 
     @Bean

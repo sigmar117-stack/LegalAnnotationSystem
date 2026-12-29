@@ -1,6 +1,10 @@
 import { request } from './request.js'
 
 export const phases = { CUT: '切分', ELEMENT: '要素标注', RELATION: '关系标注' }
+
+export function memberHandoff(scope, memberId) {
+  return request(scope + '/members/' + encodeURIComponent(memberId) + '/formal-handoff')
+}
 const progress = { NOT_STARTED: '未开始', IN_PROGRESS: '进行中', SUBMITTED: '已提交' }
 const stages = { DRAFT: '草稿', ANNOTATING: '标注中', REVIEWING: '裁定中', OUTPUT: '已定稿' }
 

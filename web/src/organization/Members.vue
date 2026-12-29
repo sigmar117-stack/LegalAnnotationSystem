@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { request } from '../api/request.js'
+import { memberHandoff } from '../api/formal.js'
 import { roleCodes, editableRoles } from './members.js'
 
 const { scope, owner, actorId } = defineProps({ scope: String, owner: Boolean, actorId: String })
@@ -12,6 +13,7 @@ const details = ref({})
 const search = ref('')
 const selected = ref(null)
 const roles = ref([])
+const handoff = ref(null)
 const busy = ref(false)
 const error = ref('')
 const visible = computed(() => members.value.filter(m => [m.name, m.email, ...m.roles].join(' ').includes(search.value.trim())))
@@ -25,6 +27,7 @@ async function load() {
   members.value = people
   applications.value = pending
   selected.value = null
+  handoff.value = null
 }
 
 async function run(action) {
@@ -57,6 +60,12 @@ function memberPath(m) {
 function changeRoles(m) {
   modify(memberPath(m) + '/roles', { roles: roles.value.map(role => roleCodes[role]) }, '', 'PATCH')
 }
+function checkHandoff(m) {
+  run(async () => {
+    handoff.value = null
+    handoff.value = { name: m.name, ...await memberHandoff(scope, m.accountId) }
+  })
+}
 function decide(item, approve) {
   modify('join-requests/' + encodeURIComponent(item.id) + '/decision', { approve })
 }
@@ -73,6 +82,31 @@ onMounted(() => run(load))
       <button v-if="owner" class="link" @click="modify('invite-code/reset', {}, '重置后原身份码立即失效，确认重置？')">重置身份码</button>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
+    <section v-if="handoff" class="box handoff">
+      <div class="row">
+        <h2>{{ handoff.name }}的待交接责任</h2>
+        <button class="link" @click="handoff = null">关闭交接信息</button>
+      </div>
+      <p v-if="!handoff.assignments.length && !handoff.curatorResponsibilities.length">当前没有待交接责任。</p>
+      <template v-else>
+        <h3 v-if="handoff.assignments.length">标注指派</h3>
+        <ul v-if="handoff.assignments.length">
+          <li v-for="a in handoff.assignments" :key="a.assignmentId">
+            <RouterLink :to="{ query: { org: $route.query.org, page: 'tasks', task: a.taskId } }">
+              {{ a.documentTitle }}
+            </RouterLink>
+          </li>
+        </ul>
+        <h3 v-if="handoff.curatorResponsibilities.length">裁定任务</h3>
+        <ul v-if="handoff.curatorResponsibilities.length">
+          <li v-for="t in handoff.curatorResponsibilities" :key="t.taskId">
+            <RouterLink :to="{ query: { org: $route.query.org, page: 'tasks', task: t.taskId } }">
+              {{ t.taskName }}
+            </RouterLink>
+          </li>
+        </ul>
+      </template>
+    </section>
     <section class="box" v-if="applications.length">
       <h2 class="box-head">待审核 · {{ applications.length }}</h2>
       <div class="resource-line" v-for="a in applications" :key="a.id">
@@ -86,6 +120,8 @@ onMounted(() => run(load))
       <h2 class="box-head">成员 · {{ visible.length }}</h2>
       <div v-for="m in visible" :key="m.accountId" class="resource-line">
         <div><strong>{{ m.name }}</strong><p class="muted">{{ m.email }}</p></div>
+        <button v-if="formal && m.roles.some(r => ['标注员', '裁定员'].includes(r))" class="link"
+          @click="checkHandoff(m)">查看待交接</button>
         <template v-if="selected === m.accountId">
           <label v-for="role in options(m)" :key="role"><input type="checkbox" v-model="roles" :value="role"> {{ role }}</label>
           <button class="btn" @click="selected = null">取消</button>
@@ -108,5 +144,8 @@ onMounted(() => run(load))
 .people { border: 0; margin: 16px 0; padding: 0; min-width: 0; display: grid; gap: 16px; }
 .resource-line { flex-wrap: wrap; gap: 14px; }
 .resource-line > div { margin-right: auto; }
+.handoff { padding: 14px; }
+.handoff h2, .handoff h3 { margin: 0; }
+.handoff h3 { margin-top: 10px; font-size: inherit; }
 .danger { color: #cf222e; justify-self: start; }
 </style>
