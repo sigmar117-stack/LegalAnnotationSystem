@@ -1,7 +1,6 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
-import { newId } from '../id.js'
-import { request } from '../api/request.js'
+import { request, retryableWrite } from '../api/request.js'
 import { publication, localInput } from './publish.js'
 
 const { scope, formal, item:exercise } = defineProps({ scope: String, formal: Boolean, item:Object })
@@ -10,7 +9,9 @@ const form = reactive({ name: '', deadline: '', arbiterIds: [], autoPublish: fal
 const members = ref([])
 const busy = ref(false)
 const error = ref('')
+const write = retryableWrite()
 async function run(action) {
+  if (busy.value) return
   busy.value = true
   error.value = ''
   try { await action() }
@@ -39,8 +40,8 @@ onMounted(() => run(async () => {
 function send() {
   run(async () => {
     const path = formal ? '/tasks' : exercise ? '/exercises/' + encodeURIComponent(exercise.exerciseId) : '/exercises'
-    await request(scope + path, exercise ? 'PUT' : 'POST', {
-      ...publication(form, formal), requestId: newId(), expectedRev:exercise?.revision,
+    await write(scope + path, exercise ? 'PUT' : 'POST', {
+      ...publication(form, formal), expectedRev:exercise?.revision,
     })
     emit('done',exercise ? '练习已修改。' : '')
   })

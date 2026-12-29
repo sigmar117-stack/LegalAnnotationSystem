@@ -1,10 +1,9 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
-import { request } from '../api/request.js'
+import { request, retryableWrite } from '../api/request.js'
 import { annotationDoc, localTime, phases } from '../api/formal.js'
 import { workspace } from '../api/workspace.js'
-import { newId } from '../id.js'
 import { adopt, reconcileSources, phaseDecision } from './review.js'
 import Candidates from './Candidates.vue'
 import Editor from '../workbench/Editor.vue'
@@ -13,6 +12,7 @@ import '../workbench/workbench.css'
 const { scope, id, finals, staged } = defineProps({ scope:String,id:String,finals:Boolean,staged:Boolean })
 const emit = defineEmits(['expired'])
 const api = workspace(scope,'review',id)
+const write = retryableWrite()
 const item = scope + '/task-items/' + encodeURIComponent(id)
 const phase = ref('CUT')
 const data = ref(null)
@@ -89,6 +89,7 @@ async function load() {
     resolution.value = Object.fromEntries(disputes.value.map(d => [d.id,{}]))
   }
   selected.value = note.value = entry.value = opinion.value = ''
+  api.resetDraft()
   dirty.value = false
   key.value++
 }
@@ -119,7 +120,7 @@ function accept(submission, entryId) {
 function decide(decision) {
   run(async () => {
     const input = phaseDecision(data.value,doc.value?.snapshot,decision,note.value)
-    await request(item + '/phase-review/decisions','POST',input)
+    await write(item + '/phase-review/decisions','POST',input)
     dirty.value = false
     await load()
   })
@@ -128,7 +129,7 @@ function save() {
   run(async () => {
     const draft = doc.value
     const sources = reconcileSources(draft.snapshot,draft.sources,candidates.value,note.value)
-    draft.draftRev = await api.save({ ...draft, sources })
+    draft.draftRev = await api.save({ ...draft, sources }, rev => { draft.draftRev = rev })
     draft.sources = sources
     dirty.value = false
     await load()
@@ -146,7 +147,7 @@ function dispute(d) {
     const path = item + '/disputes' + (d ? '/' + encodeURIComponent(d.id) + '/resolution' : '')
     const body = d ? resolution.value[d.id] : { entryRef:entry.value, kind:kind.value,
       opinions:[{ participantRef:participant.value, text:opinion.value }] }
-    await request(path,'POST',{ ...body, sourceSetRev:doc.value.sourceSetRev, requestId:newId() })
+    await write(path,'POST',{ ...body, sourceSetRev:doc.value.sourceSetRev })
     await load()
   })
 }

@@ -13,7 +13,7 @@ export function phaseDecision(view, snapshot, decision, reason) {
   if (decision === 'RETURN' && !reason.trim()) throw Error('请填写退回原因。')
   if (decision === 'PASS' && !snapshot) throw Error('请先选定统一稿。')
   return { phase, roundNo, phaseSourceRev, decision, reason: reason.trim(),
-    confirmedSnapshot: decision === 'PASS' ? snapshot : null, requestId: newId() }
+    confirmedSnapshot: decision === 'PASS' ? snapshot : null }
 }
 
 const copy = data => JSON.parse(JSON.stringify(data))

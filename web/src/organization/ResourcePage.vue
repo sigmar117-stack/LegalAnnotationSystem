@@ -1,9 +1,8 @@
 <script setup>
-import { newId } from '../id.js'
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { RefreshCw, Search } from '@lucide/vue'
-import { request } from '../api/request.js'
+import { request, retryableWrite } from '../api/request.js'
 import { assignmentRow, formalList, localTime, taskRow } from '../api/formal.js'
 import { workKinds } from '../api/workspace.js'
 import DocumentForm from './DocumentForm.vue'
@@ -20,6 +19,7 @@ const ResultsPanel = defineAsyncComponent(() => import('./ResultsPanel.vue'))
 const formOpen = ref(false)
 const item = ref(null)
 const busy = ref(false)
+const write = retryableWrite()
 const notice = ref('')
 const create = {
   documents: roles.some(r => ['最高管理', '管理员', '老师'].includes(r)) ? '导入文书' : '',
@@ -45,13 +45,14 @@ async function done(message) {
   await reload()
 }
 async function changeState(record, publish = false) {
+  if (busy.value) return
   const formal = page === 'tasks'
   const path = formal ? 'tasks/' + encodeURIComponent(record.taskId) + '/start'
     : 'exercises/' + encodeURIComponent(record.exerciseId) + (publish ? '/publish' : '/close')
   if (!window.confirm((formal ? '确认启动' : publish ? '公布后将停止正式交卷，已交卷学生可补练。确认公布' : '提前结束后将停止提交，确认结束') + '《' + record.name + '》？')) return
   busy.value = true
   try {
-    await request(scope + '/' + path, 'POST', { requestId: newId() })
+    await write(scope + '/' + path, 'POST')
     await reload()
   } catch (e) {
     if (e.status === 401) emit('expired')

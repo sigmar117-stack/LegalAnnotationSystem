@@ -36,6 +36,7 @@ const canSubmit = computed(() => writable.value && doc.value.allowedActions.incl
   personal ? (phaseReview.value ? 'SUBMIT_PHASE' : 'SUBMIT') : 'submit'))
 let savedInPhase = false
 function load(data) {
+  api.resetDraft()
   issues.value = []
   doc.value = data
   savedInPhase = false
@@ -76,7 +77,7 @@ async function save(force = false) {
   error.value = ''
   const sent = serial
   try {
-    doc.value.draftRev = await api.save(doc.value)
+    doc.value.draftRev = await api.save(doc.value, rev => { doc.value.draftRev = rev })
     savedInPhase = true
     dirty.value = serial !== sent
     if (dirty.value) timer = setTimeout(save, 300)

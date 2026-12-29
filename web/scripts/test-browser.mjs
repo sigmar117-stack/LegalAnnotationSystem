@@ -23,6 +23,29 @@ async function login(user, domain='formal') {
 }
 const nav=(page,name)=>page.locator('.org-nav').getByRole('link',{name,exact:true}).click()
 const click=(page,name)=>page.getByRole('button',{name,exact:true}).first().click()
+async function loseWriteReceipt(page, url, method = 'POST') {
+  const writes = []
+  let dropped = false
+  const observe = req => {
+    if (method === req.method() && url.test(req.url())) writes.push(req.postDataJSON())
+  }
+  page.on('request', observe)
+  const drop = async route => {
+    if (dropped || route.request().method() !== method) return route.continue()
+    dropped = true
+    const response = await route.fetch()
+    if (!response.ok()) return route.fulfill({ response })
+    await route.abort('failed')
+  }
+  await page.route(url, drop)
+  return async () => {
+    page.off('request', observe)
+    await page.unroute(url, drop)
+    assert.equal(writes.length, 2)
+    assert.ok(writes[0].requestId)
+    assert.deepEqual(writes[1], writes[0])
+  }
+}
 try {
   const teacher = await login('teacher','teaching')
   assert.equal(await teacher.locator('.org-nav').getByText('我的成绩').count(),0)
@@ -71,9 +94,14 @@ try {
   await teacher.getByLabel('名称',{exact:true}).fill(lesson)
   await teacher.getByLabel('统一截止时间').fill(new Date(Date.now()+259200000).toISOString().slice(0,16))
   await teacher.getByLabel(lesson,{exact:true}).check()
+  const confirmExerciseReplay = await loseWriteReceipt(teacher, /\/api\/teaching\/classes\/[^/]+\/exercises$/)
+  await click(teacher,'发布练习')
+  await teacher.getByRole('alert').waitFor()
   await click(teacher,'发布练习')
   const exercise=teacher.locator('.resource-line',{hasText:lesson})
   await exercise.getByText(/未公布/).waitFor()
+  await confirmExerciseReplay()
+  assert.equal(await exercise.count(), 1)
   await nav(student,'我的练习')
   await complete(student,'提交作答')
   await nav(student,'我的成绩')
@@ -130,6 +158,22 @@ try {
   await admin.getByLabel('文书标题').fill(title)
   await click(admin,'确认入库')
   await admin.getByRole('button',{name:title,exact:true}).waitFor()
+  const documents = origin + '/api/formal/teams/team-a/documents'
+  const listing = await admin.request.get(documents)
+  assert.ok(listing.ok())
+  const documentId = (await listing.json()).data.find(d => d.title === title).documentId
+  const documentUrl = documents + '/' + encodeURIComponent(documentId)
+  const first = (await (await admin.request.get(documentUrl)).json()).data
+  const revisionResponse = await admin.request.put(documentUrl, { data:{ ...first, meta:{ court:'合成测试法院' } } })
+  assert.ok(revisionResponse.ok())
+  const second = (await revisionResponse.json()).data
+  await click(admin,title)
+  await click(admin,'修订文书')
+  assert.equal(await admin.getByLabel('法院', { exact:true }).inputValue(), '合成测试法院')
+  await click(admin,'保存修订')
+  await admin.getByText('文书已修订。', { exact:true }).waitFor()
+  const third = (await (await admin.request.get(documentUrl)).json()).data
+  assert.equal(third.revisionNo, second.revisionNo + 1)
   await nav(admin,'任务创建与分配')
   await click(admin,'新建任务')
   await admin.getByLabel('名称',{exact:true}).fill(title)
@@ -137,8 +181,13 @@ try {
   await admin.getByLabel('裁定员甲').check()
   await admin.getByLabel(title,{exact:true}).check()
   for (const name of ['标注员甲','标注员乙']) await admin.getByLabel(name).check()
+  const confirmTaskReplay = await loseWriteReceipt(admin, /\/api\/formal\/teams\/team-a\/tasks$/)
+  await click(admin,'创建任务')
+  await admin.getByRole('alert').waitFor()
   await click(admin,'创建任务')
   await admin.locator('.resource-line',{hasText:title}).getByText('启动任务').click()
+  await confirmTaskReplay()
+  assert.equal(await admin.locator('.resource-line',{hasText:title}).count(), 1)
   await admin.locator('.resource-line',{hasText:title}).getByText('标注中').waitFor()
   await nav(admin,'成员与身份')
   const firstAnnotator = admin.locator('.resource-line', { hasText:'标注员甲' })
@@ -165,10 +214,15 @@ try {
   const current=curator.locator('.resource-line',{hasText:title})
   await current.getByText('分步复核').click()
   await click(curator,'用作统一稿')
+  const confirmReviewReplay = await loseWriteReceipt(curator, /\/api\/formal\/teams\/team-a\/task-items\/[^/]+\/phase-review\/decisions$/)
+  await click(curator,'确认统一稿')
+  await curator.getByRole('alert').waitFor()
   await click(curator,'确认统一稿')
   await curator.getByText(/复核通过/).first().waitFor()
+  await confirmReviewReplay()
   for(const p of annotators) {
     await click(p,'刷新进度')
+    await p.locator('.wb-top').getByText('要素标注阶段', { exact:true }).waitFor()
     for(const [i,code] of ['SF','SM'].entries()) {
       await p.locator('.element-list button').nth(i).click()
       await p.getByLabel('要素类型').selectOption(code)
@@ -183,6 +237,7 @@ try {
   await curator.getByText(/复核通过/).first().waitFor()
   for(const p of annotators) {
     await click(p,'刷新进度')
+    await p.locator('.wb-top').getByText('关系标注阶段', { exact:true }).waitFor()
     await p.getByLabel('关系表达式').fill('S(P1,P2)')
     await click(p,'添加关系')
     await click(p,'提交标注')
@@ -192,6 +247,21 @@ try {
   await current.getByText('比对裁定').click()
   await click(curator,'采纳全稿')
   await click(curator,'保存裁定稿')
+  const dispute = curator.locator('form').filter({ has:curator.getByRole('button', { name:'记录争议' }) })
+  await dispute.locator('select').first().selectOption({ index:1 })
+  await dispute.getByPlaceholder('参与人').fill('测试参与人')
+  await dispute.getByPlaceholder('争议意见').fill('合成争议测试')
+  const confirmDisputeReplay = await loseWriteReceipt(curator, /\/api\/formal\/teams\/team-a\/task-items\/[^/]+\/disputes$/)
+  await click(curator,'记录争议')
+  await curator.getByRole('alert').waitFor()
+  await click(curator,'记录争议')
+  await curator.getByText('测试参与人 · 合成争议测试', { exact:true }).waitFor()
+  await confirmDisputeReplay()
+  assert.equal(await curator.getByText('测试参与人 · 合成争议测试', { exact:true }).count(), 1)
+  await curator.getByPlaceholder('处理结论').fill('采纳原裁定稿')
+  await curator.getByPlaceholder('处理理由').fill('已核对合成文书')
+  await click(curator,'解决争议')
+  await curator.getByText(/已解决 · 采纳原裁定稿/).waitFor()
   await click(curator,'确认定稿')
   await curator.getByText(/已定稿 ·/).waitFor()
   await nav(admin,'成员与身份')

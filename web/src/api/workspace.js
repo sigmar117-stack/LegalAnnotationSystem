@@ -1,6 +1,6 @@
 import { newId } from '../id.js'
 import { annotationDoc } from './formal.js'
-import { request } from './request.js'
+import { request, retryableWrite, writeOutcomeUnknown } from './request.js'
 
 export const workKinds = {
   assignments: { kind: 'annotation', key: 'assignmentId', action: '提交标注' },
@@ -22,15 +22,30 @@ export function workspace(scope, kind, workId) {
   }[kind]
   const personal = kind === 'annotation'
   const review = kind === 'review'
-  let lastRequest
-  async function write(url, method, payload) {
-    const key = url + JSON.stringify(payload)
-    if (key !== lastRequest?.key) lastRequest = { key, requestId: newId() }
-    const result = await request(url, method, { ...payload, requestId: lastRequest.requestId })
-    lastRequest = null
-    return result
+  const write = retryableWrite()
+  let writeDraft = retryableWrite()
+  let pendingDraft
+
+  async function saveDraft(serialized) {
+    const payload = JSON.parse(serialized)
+    pendingDraft = serialized
+    try {
+      const result = await writeDraft(path + '/draft', 'PUT', payload)
+      pendingDraft = null
+      const rev = review ? result.reviewRev : result.draftRev
+      if (!Number.isInteger(rev) || rev <= payload.expectedRev)
+        throw Error('服务器未返回新修订号，请核对草稿。')
+      return rev
+    } catch (error) {
+      if (!writeOutcomeUnknown(error)) pendingDraft = null
+      throw error
+    }
   }
   return {
+    resetDraft() {
+      pendingDraft = null
+      writeDraft = retryableWrite()
+    },
     async read() {
       const data = await request(path)
       return personal ? annotationDoc(data) : data
@@ -43,15 +58,24 @@ export function workspace(scope, kind, workId) {
       data.append('requestId', newId())
       return request(path + '/imports', 'POST', data)
     },
-    async save(doc) {
+    async save(doc, onRecoveredRevision = () => {}) {
       const { draftRev, snapshot, layout, sourceSetRev, sources } = doc
       const payload = { expectedRev: draftRev, snapshot, layout }
       if (personal) payload.phaseContext = doc.phaseContext
       if (review) Object.assign(payload, { sourceSetRev, sources })
-      const result = await write(path + '/draft', 'PUT', payload)
-      const rev = review ? result.reviewRev : result.draftRev
-      if (!Number.isInteger(rev) || rev <= draftRev) throw Error('服务器未返回新修订号，请核对草稿。')
-      return rev
+      const serialized = JSON.stringify(payload)
+      if (!pendingDraft || pendingDraft === serialized) return saveDraft(serialized)
+
+      // Confirm the unknown write before sending a newer snapshot. Only rebase on our own receipt.
+      const prior = JSON.parse(pendingDraft)
+      const recoveredRev = await saveDraft(pendingDraft)
+      const next = JSON.parse(serialized)
+      if (next.expectedRev === prior.expectedRev && next.phaseContext === prior.phaseContext &&
+          next.sourceSetRev === prior.sourceSetRev) {
+        next.expectedRev = recoveredRev
+        onRecoveredRevision(recoveredRev)
+      }
+      return saveDraft(JSON.stringify(next))
     },
     submit(doc) {
       if (personal && ['CUT', 'ELEMENT'].includes(doc.phase)) {

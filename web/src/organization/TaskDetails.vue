@@ -1,7 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { request } from '../api/request.js'
-import { newId } from '../id.js'
+import { request, retryableWrite } from '../api/request.js'
 import { assignmentChanges, localInput } from './publish.js'
 import { localTime } from '../api/formal.js'
 
@@ -10,6 +9,7 @@ const emit = defineEmits(['done','close','expired'])
 const members = ref([])
 const error = ref('')
 const busy = ref(false)
+const write = retryableWrite()
 const handoff = ref({ fromUserId: '', toUserId: '', reason: '' })
 const curators = computed(() => members.value.filter(m => m.roles.includes('裁定员')))
 const editing = ref(null)
@@ -23,6 +23,7 @@ function edit(item) {
   })
 }
 async function run(action) {
+  if (busy.value) return
   error.value = ''
   busy.value = true
   try { await action() }
@@ -37,7 +38,7 @@ function send(item) {
       : '/tasks/' + encodeURIComponent(task.taskId) + '/curators'
     const data = item ? assignmentChanges(people.value) : handoff.value
     if (item && data.removeAssignmentIds.length && !confirm('移除指派会使其提交退出当前候选，确认调整？')) return
-    await request(scope + path, 'PATCH', { ...data, requestId: newId() })
+    await write(scope + path, 'PATCH', data)
     emit('done', '任务已更新。')
   })
 }

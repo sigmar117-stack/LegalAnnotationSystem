@@ -61,13 +61,13 @@ function remove() {
 }
 function save() {
   run(async () => {
-    const { previewId, reasonStart, reasonEnd, text } = preview.value
+    const { revisionId, previewId, reasonStart, reasonEnd, text } = preview.value
     if (!Number.isInteger(reasonStart) || !Number.isInteger(reasonEnd) || reasonStart < 0 ||
       reasonEnd > text.length || reasonEnd <= reasonStart || !text.slice(reasonStart, reasonEnd).trim())
       throw Error('请在正文中重新划选裁判理由。')
     if (!title.value) throw Error('请填写文书标题。')
     await request(path, item ? 'PUT' : 'POST', {
-      revisionId:item?.revisionId, text,
+      revisionId, text,
       previewId, title: title.value, kind: kind.value, reasonStart, reasonEnd,
       meta: { ...preview.value.meta, caseNumber: caseNumber.value, court: court.value },
     })

@@ -70,3 +70,53 @@ test('正式提交保留校验详情，网络中断时原号重试，回显首�
   assert.deepEqual(calls[1], calls[2])
   assert.deepEqual(Object.keys(calls[2]).sort(), ['draftRev', 'requestId'])
 })
+
+for (const kind of ['annotation', 'exercise']) {
+  test(kind + ' 保存回执丢失后，先确认原请求再用新修订号提交后续修改', async t => {
+    const group = kind === 'annotation' ? scope : 'teaching/classes/C1'
+    const api = workspace(group, kind, 'A2')
+    const calls = []
+    const receipts = new Map()
+    let revision = 3
+    t.mock.method(globalThis, 'fetch', async (_path, { body }) => {
+      const input = JSON.parse(body)
+      calls.push(input)
+      if (receipts.has(input.requestId)) return ok({ draftRev: receipts.get(input.requestId) })
+      if (input.expectedRev !== revision)
+        return Response.json({ code: 'DRAFT_CHANGED', currentRev: revision }, { status: 409 })
+      receipts.set(input.requestId, ++revision)
+      if (calls.length === 1) throw new TypeError('lost receipt')
+      return ok({ draftRev: revision })
+    })
+    const doc = { draftRev: 3, phaseContext: 'CUT:old', snapshot: { elements: [{ id: 'first' }] }, layout: {} }
+    await assert.rejects(api.save(doc), /lost receipt/)
+    doc.snapshot.elements.push({ id: 'second' })
+    const confirmed = []
+    assert.equal(await api.save(doc, rev => confirmed.push(rev)), 5)
+    assert.deepEqual(confirmed, [4])
+    assert.deepEqual(calls[0], calls[1])
+    assert.notEqual(calls[1].requestId, calls[2].requestId)
+    assert.equal(calls[2].expectedRev, 4)
+    assert.deepEqual(calls[2].snapshot.elements.map(e => e.id), ['first', 'second'])
+  })
+}
+
+test('补确认本机保存回执后，仍拒绝覆盖另一端更新的草稿', async t => {
+  const api = workspace(scope, 'annotation', 'A2')
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (_path, { body }) => {
+    calls.push(JSON.parse(body))
+    if (calls.length === 1) throw new TypeError('lost receipt')
+    if (calls.length === 2) return ok({ draftRev: 4 })
+    return Response.json({ code: 'DRAFT_CHANGED', currentRev: 5 }, { status: 409 })
+  })
+  const doc = { draftRev: 3, phaseContext: 'CUT:old', snapshot: { elements: [] }, layout: {} }
+  await assert.rejects(api.save(doc), /lost receipt/)
+  doc.snapshot.elements.push({ id: 'local' })
+  await assert.rejects(api.save(doc, rev => { doc.draftRev = rev }),
+    { status: 409, code: 'DRAFT_CHANGED', currentRev: 5 })
+  assert.deepEqual(calls[0], calls[1])
+  assert.equal(calls[2].expectedRev, 4)
+  assert.equal(doc.draftRev, 4)
+  assert.deepEqual(doc.snapshot.elements, [{ id: 'local' }])
+})
