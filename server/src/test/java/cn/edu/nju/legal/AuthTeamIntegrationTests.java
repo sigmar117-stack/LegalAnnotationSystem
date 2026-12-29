@@ -169,6 +169,24 @@ class AuthTeamIntegrationTests {
     }
 
     @Test
+    void logoutIsScopedToTheSessionDomain() throws Exception {
+        Cookie teaching = login("teaching", "teacher@test.local", PASSWORD);
+        Cookie formal = login("formal", "ann1@test.local", PASSWORD);
+
+        mvc.perform(delete("/api/formal/sessions/current")
+                .cookie(new Cookie("formal_session", teaching.getValue())))
+            .andExpect(status().isNoContent());
+        mvc.perform(delete("/api/teaching/sessions/current")
+                .cookie(new Cookie("teaching_session", formal.getValue())))
+            .andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/teaching/sessions/current").cookie(teaching)).andExpect(status().isOk());
+        mvc.perform(get("/api/formal/sessions/current").cookie(formal)).andExpect(status().isOk());
+        mvc.perform(delete("/api/teaching/sessions/current").cookie(teaching)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/teaching/sessions/current").cookie(teaching)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void domainsAreIsolatedForSameEmail() throws Exception {
         registrations.createAccount(SystemDomain.TEACHING, "admin@test.local", "教学同名", "测试课程", "teach2026");
         MvcResult teaching = mvc.perform(post("/api/teaching/sessions")

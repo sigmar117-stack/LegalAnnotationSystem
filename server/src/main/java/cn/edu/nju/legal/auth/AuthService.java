@@ -74,9 +74,9 @@ public class AuthService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void logout(String token) {
+    public void logout(SystemDomain domain, String token) {
         if (token != null && !token.isBlank()) {
-            accounts.deleteSession(Ids.sha256Hex(token));
+            accounts.deleteSession(domain.name(), Ids.sha256Hex(token));
         }
     }
 

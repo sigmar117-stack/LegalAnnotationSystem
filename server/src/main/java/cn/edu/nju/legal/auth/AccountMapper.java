@@ -39,7 +39,7 @@ public interface AccountMapper {
 
     SessionRow findSession(@Param("tokenHash") String tokenHash);
 
-    int deleteSession(@Param("tokenHash") String tokenHash);
+    int deleteSession(@Param("domain") String domain, @Param("tokenHash") String tokenHash);
 
     int insertRegistration(RegistrationRow row);
 

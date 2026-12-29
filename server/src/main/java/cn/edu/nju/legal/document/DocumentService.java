@@ -8,6 +8,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 
@@ -80,9 +81,15 @@ public class DocumentService {
                 (r,i)->r.getString(1),id,scope.type(),scope.id()).isEmpty()) throw ApiException.notFound("未找到文书");
     }
 
-    @Transactional
-    public Detail save(Scope scope,String id,Input input) {
+    private void authorizeWrite(Scope scope) {
+        // Formal document writes use the same team-to-resource lock order as task writes.
+        if ("TEAM".equals(scope.type())) teams.lockMembershipScope(scope.id(), true);
         authorize(scope,true);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Detail save(Scope scope,String id,Input input) {
+        authorizeWrite(scope);
         String text=input.text();
         int start=input.reasonStart(), end=input.reasonEnd();
         if (text==null || start<0 || end<=start || end>text.length() || text.substring(start,end).isBlank()
@@ -103,7 +110,7 @@ public class DocumentService {
                 """,id,scope.type(),scope.id(),input.title(),input.kind(),metadata,scope.actor());
         } else {
             lock(scope,id);
-            Detail prior=detail(scope,id);
+            Detail prior=query(scope.type(),scope.id(),"d.id=?",id,false);
             if (!prior.revisionId().equals(input.revisionId())) throw ApiException.conflict("VERSION_CONFLICT","文书已被修订，请刷新");
             number=prior.revisionNo()+1;
             db.update("UPDATE document SET title=?,case_kind=?,meta=?,updated_at=UTC_TIMESTAMP(6) WHERE id=?",
@@ -114,12 +121,12 @@ public class DocumentService {
             VALUES(?,?,?,?,?,?,?,UTC_TIMESTAMP(6))
             """,Ids.newId(),id,number,text,start,end,scope.actor());
         audit.success(scope.actor(),scope.type(),scope.id(),id,number==1?"DOCUMENT_IMPORTED":"DOCUMENT_REVISED");
-        return detail(scope,id);
+        return query(scope.type(),scope.id(),"d.id=?",id,false);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,String> remove(Scope scope,String id) {
-        authorize(scope,true);
+        authorizeWrite(scope);
         lock(scope,id);
         int used=db.queryForObject("""
             SELECT COUNT(*) FROM document_revision r WHERE r.document_id=? AND (

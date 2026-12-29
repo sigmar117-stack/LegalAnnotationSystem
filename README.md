@@ -49,7 +49,7 @@ java -jar $jar --server.address=127.0.0.1
 ## 回归测试
 
 1. `npm --prefix web test` 运行前端单测。后端运行 `.\server\mvnw.cmd -f server/pom.xml test`。启用真实账号集成测试时，用 `LEGAL_TEST_DB_URL`、`LEGAL_TEST_DB_USERNAME` 和 `LEGAL_TEST_DB_PASSWORD` 指向按上面步骤另建的空测试库。**账号集成测试会清空测试库的账号、成员、文书等表，必须与开发库和演示库分开。**
-2. `server/scripts/test-formal-stage1.ps1` 运行纯 JDK 检查。正式任务、交接、复核、并发和大批量归档的数据库回归见 [完整测试脚本](server/scripts/test-formal-integration.ps1)。
+2. `server/scripts/test-formal-stage1.ps1` 运行纯 JDK 检查。运行 `pwsh -File server/scripts/test-formal-integration.ps1 -PlatformOnly` 可在临时 MySQL 实例复现双域会话、双篇正式流程、文书并发和交接验收。追加的锁等待测量和正式模块独立回归见 [联调说明](docs/formal/integration-checks.md)。
 3. 在本地演示服务启动后，另开终端，按以下顺序运行接口和浏览器验收。接口用例创建班级、任务及导出记录，浏览器用例读取这些记录，并通过界面再完成一篇文书。每轮均会新增演示数据。
 
 ```powershell

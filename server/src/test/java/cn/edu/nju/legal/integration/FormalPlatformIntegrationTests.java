@@ -1,5 +1,6 @@
 package cn.edu.nju.legal.integration;
 
+import cn.edu.nju.legal.document.DocumentService;
 import cn.edu.nju.legal.formal.FormalTask;
 import cn.edu.nju.legal.formal.FormalTaskService;
 import cn.edu.nju.legal.formal.FormalTaskStore;
@@ -137,6 +138,49 @@ class FormalPlatformIntegrationTests extends FormalPlatformTestSupport {
     }
 
     @Test
+    void documentRemovalArchivesARevisionReferencedWhileWaitingForTheLock() throws Exception {
+        String path = documentPath();
+        var input = new FormalTaskService.CreateInput("冻结文书", GUIDE, Instant.now().plusSeconds(1800),
+            CURATOR, List.of(CURATOR), List.of(item(revision, List.of(FIRST, SECOND))), id());
+        var responses = race(() -> perform(request(post(teamPath() + "/tasks").cookie(ownerCookie), input)),
+            () -> perform(delete(path).cookie(ownerCookie)));
+
+        assertStatus(201, responses.first());
+        assertStatus(200, responses.second());
+        assertEquals("ARCHIVED", body(responses.second()).at("/data/status").asText());
+        assertEquals("甲。", jdbc.queryForObject("SELECT text FROM document_revision WHERE id=?", String.class, revision));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM formal_task_item WHERE revision_id=?", Integer.class, revision));
+    }
+
+    @Test
+    void concurrentDocumentRevisionReportsStaleVersion() throws Exception {
+        String path = documentPath();
+        var responses = race(() -> perform(request(put(path).cookie(ownerCookie), reviseTo("甲、乙。"))),
+            () -> perform(request(put(path).cookie(ownerCookie), reviseTo("甲、丙。"))));
+
+        assertStatus(200, responses.first());
+        assertStatus(409, responses.second());
+        assertEquals("VERSION_CONFLICT", body(responses.second()).path("code").asText());
+        JsonNode current = body(perform(get(path).cookie(ownerCookie))).path("data");
+        assertEquals("甲、乙。", current.path("text").asText());
+        assertEquals(2, current.path("revisionNo").asInt());
+    }
+
+    @Test
+    void documentRevisionRechecksTheRoleAfterConcurrentRevocation() throws Exception {
+        members.ensureMember(team, FIRST, "ADMIN", OWNER, Instant.now());
+        String path = documentPath();
+        var responses = race(() -> perform(request(patch(teamPath() + "/members/" + FIRST + "/roles").cookie(ownerCookie),
+                Map.of("roles", List.of("ANNOTATOR")))),
+            () -> perform(request(put(path).cookie(annotatorCookie), reviseTo("甲、乙。"))));
+
+        assertStatus(200, responses.first());
+        assertStatus(403, responses.second());
+        assertEquals(0, roleCount(FIRST, "ADMIN"));
+        assertEquals(1, body(perform(get(path).cookie(ownerCookie))).at("/data/revisionNo").asInt());
+    }
+
+    @Test
     void submissionFirstRetainsDutyAndBlocksConcurrentRevocation() throws Exception {
         var task = startTask();
         long draft = prepareSubmission(task);
@@ -176,6 +220,15 @@ class FormalPlatformIntegrationTests extends FormalPlatformTestSupport {
 
     private static FormalTaskService.ItemInput item(String revisionId, List<String> annotators) {
         return new FormalTaskService.ItemInput(revisionId, null, null, annotators);
+    }
+
+    private String documentPath() {
+        String id = jdbc.queryForObject("SELECT document_id FROM document_revision WHERE id=?", String.class, revision);
+        return teamPath() + "/documents/" + id;
+    }
+
+    private DocumentService.Input reviseTo(String text) {
+        return new DocumentService.Input(revision, null, "修订的合成裁判理由", "判决书", text, 0, text.length(), Map.of());
     }
 
     private Task startTask() {

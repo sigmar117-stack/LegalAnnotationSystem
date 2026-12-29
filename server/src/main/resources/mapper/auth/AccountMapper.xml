@@ -69,7 +69,7 @@
     </select>
 
     <delete id="deleteSession">
-        DELETE FROM account_session WHERE token_hash = #{tokenHash}
+        DELETE FROM account_session WHERE token_hash = #{tokenHash} AND domain = #{domain}
     </delete>
 
     <insert id="insertRegistration">

@@ -45,7 +45,7 @@ public class SessionController {
     @DeleteMapping("/sessions/current")
     public ResponseEntity<Void> logout(@PathVariable String system, HttpServletRequest request) {
         SystemDomain domain = SystemDomain.fromPath(system);
-        auth.logout(SessionCookies.read(request, domain));
+        auth.logout(domain, SessionCookies.read(request, domain));
         return ResponseEntity.noContent()
             .header(HttpHeaders.SET_COOKIE, SessionCookies.clear(domain).toString())
             .build();
