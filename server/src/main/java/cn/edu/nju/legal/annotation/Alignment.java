@@ -60,68 +60,50 @@ public final class Alignment {
         return union==0 ? 0 : 100.0*(union-common)/union;
     }
 
-    // 同一稿内的区间已按原文排序且互不重叠。若一个区间能匹配两个片段，
-    // 两个交集各占它的一半，且两片段恰好平分它，均无其他候选。
-    // 因此按起点先后取第一个符合 IoU >= 0.5 的配对即为最大总权重匹配。
-    private static List<Pair> match(List<Element> a, List<Element> b) {
-        List<Pair> pairs = new ArrayList<>();
-        int i=0,j=0;
-        while (i<a.size() && j<b.size()) {
-            Element x=a.get(i), y=b.get(j);
-            int shared=Math.min(x.end(),y.end())-Math.max(x.start(),y.start());
-            int union=Math.max(x.end(),y.end())-Math.min(x.start(),y.start());
-            if (2L*shared>=union) {
-                pairs.add(new Pair(x,y));
-                i++; j++;
-            } else if (x.end()<=y.end()) i++;
-            else j++;
-        }
-        return pairs;
-    }
-
-    private record Pair(Element a,Element b) {
-        boolean sameType() {
-            return Objects.equals(a.code(),b.code()) && Objects.equals(a.sub(),b.sub());
-        }
-    }
-
     public record Evaluation(BigDecimal similarity,List<String> feedback,String version) {}
 
-    public static Evaluation evaluate(Snapshot answer,Snapshot attempt) {
-        var pairs=match(answer.elements(),attempt.elements());
-        int total=answer.elements().size()+attempt.elements().size();
-        if (answer.elements().isEmpty() || attempt.elements().isEmpty())
-            throw new IllegalArgumentException("评价需要完整标注");
-        Alignment left=new Alignment(answer), right=new Alignment(attempt);
-        List<String> notes=new ArrayList<>();
-        for (var e:answer.elements()) left.cache.put(e.id(),"a"+span(e));
-        for (var e:attempt.elements()) right.cache.put(e.id(),"b"+span(e));
-        int correct=0;
-        for (Pair pair:pairs) {
-            Element a=pair.a(), b=pair.b();
-            right.cache.put(b.id(),left.cache.get(a.id()));
-            if (!span(a).equals(span(b)) && notes.size()<4)
-                notes.add("核对片段范围 ["+b.start()+", "+b.end()+")，答案范围为 ["+a.start()+", "+a.end()+")。");
-            if (pair.sameType()) correct++;
-            else if (notes.size()<4)
-                notes.add("核对片段 ["+b.start()+", "+b.end()+") 的类型，答案为 "+(a.sub()==null?a.code():a.sub())+"。");
-        }
-        if (pairs.size()*2!=total) notes.add("有未对齐的片段，请对照原文检查切分与遗漏。");
-        double links=agreement(left.relationKeys(),right.relationKeys());
-        if (links<100) notes.add("请对照两张论证图，检查关系类型、方向和嵌套端点。");
-        BigDecimal value=BigDecimal.valueOf(60L*pairs.size()+80L*correct)
-            .divide(BigDecimal.valueOf(total),12,RoundingMode.HALF_UP)
-            .add(BigDecimal.valueOf(links).multiply(new BigDecimal("0.30")));
-        return new Evaluation(value.setScale(1,RoundingMode.HALF_UP),notes,VERSION);
+    private Set<String> propositions() {
+        return elements.values().stream().filter(Guide::proposition).map(Alignment::span).collect(Collectors.toSet());
     }
 
     private Set<String> relationKeys() {
         return relations.keySet().stream().map(this::key).collect(Collectors.toSet());
     }
 
+    // 教学暂按 V2.2 §6.4。只在展示时取一位小数，正式复核仍用原指标。
+    private static BigDecimal score(Snapshot answer, Snapshot attempt, List<String> notes) {
+        Alignment a=new Alignment(answer), b=new Alignment(attempt);
+        var left=List.of(a.propositions(),a.features(Phase.ELEMENT),a.relationKeys());
+        var right=List.of(b.propositions(),b.features(Phase.ELEMENT),b.relationKeys());
+        var tips=List.of("请核对命题在原文中的起止位置。","请核对片段类型和子类。","请核对关系方向、类型和嵌套端点。");
+        int count=0;
+        BigDecimal sum=BigDecimal.ZERO;
+        for (int i=0;i<left.size();i++) {
+            Set<String> x=left.get(i), y=right.get(i);
+            long common=x.stream().filter(y::contains).count();
+            long union=x.size()+y.size()-common;
+            if (union==0) continue;
+            count++;
+            if (common!=union) notes.add(tips.get(i));
+            sum=sum.add(BigDecimal.valueOf(100*common).divide(BigDecimal.valueOf(union),java.math.MathContext.DECIMAL128));
+        }
+        return count==0 ? null : sum.divide(BigDecimal.valueOf(count),java.math.MathContext.DECIMAL128);
+    }
+
+    public static Evaluation evaluate(Snapshot answer,Snapshot attempt) {
+        var notes=new ArrayList<String>();
+        BigDecimal value=score(answer,attempt,notes);
+        return new Evaluation(value==null?null:value.setScale(1,RoundingMode.HALF_UP),notes,"v2.2-jaccard-provisional");
+    }
+
     public static BigDecimal similarity(Snapshot a, Snapshot b) {
         return evaluate(a,b).similarity();
     }
+
+    public static BigDecimal rawSimilarity(Snapshot a, Snapshot b) {
+        return score(a,b,new ArrayList<>());
+    }
+
     public static Metric compare(Phase phase, List<Snapshot> snapshots) {
         double value = phase==Phase.CUT ? 0 : 100;
         for (int i=0; i<snapshots.size(); i++) for (int j=0; j<i; j++) {

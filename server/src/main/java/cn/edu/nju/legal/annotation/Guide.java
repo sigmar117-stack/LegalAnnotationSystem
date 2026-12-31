@@ -20,20 +20,28 @@ public final class Guide {
         return e.code() != null && Set.of("SF","GF","SM","GM").contains(e.code());
     }
 
-    private static boolean validType(Element e) {
-        if (e.code() == null) return false;
-        if ("GM".equals(e.code())) return e.sub() != null && Set.of("GM-L","GM-I","GM-U","GM-M","GM-O").contains(e.sub());
-        if ("SM".equals(e.code())) return e.sub() == null || "SM-C".equals(e.sub());
-        return e.sub() == null && Set.of("SF","GF","IS","AS","SS","JG","JD","Non-O").contains(e.code());
+    public record Definition(String version,List<Label> elements,Map<String,String> parents) {
+        boolean validType(Element e) {
+            String code=e.sub()==null?e.code():e.sub();
+            if (code==null || elements.stream().noneMatch(label->label.code().equals(code))) return false;
+            return e.sub()==null ? !parents.containsKey(code) : Objects.equals(e.code(),parents.get(code)) && e.code()!=null;
+        }
     }
 
+    public static final Definition DEFAULT=new Definition(VERSION,TYPES,Map.of(
+        "SM-C","SM","GM-L","GM","GM-I","GM","GM-U","GM","GM-M","GM","GM-O","GM"));
+
     public static List<Issue> validate(Document doc, Snapshot s, Phase phase, boolean complete) {
+        return validate(doc,s,phase,complete,DEFAULT);
+    }
+
+    public static List<Issue> validate(Document doc, Snapshot s, Phase phase, boolean complete,Definition definition) {
         List<Issue> issues = new ArrayList<>();
         Map<String,Element> props = new HashMap<>();
         Map<String,Relation> relations = new HashMap<>();
         Set<String> ids = new HashSet<>();
         int end = doc.reasonRange().start(), seq = 0;
-        if (!VERSION.equals(s.guideVersion())) issues.add(new Issue(null,"guideVersion","INVALID_GUIDE"));
+        if (!definition.version().equals(s.guideVersion())) issues.add(new Issue(null,"guideVersion","INVALID_GUIDE"));
         if (!doc.revisionId().equals(s.revisionId())) issues.add(new Issue(null,"revisionId","VERSION_MISMATCH"));
         for (Element e : s.elements()) {
             if (e.id() == null || e.id().isBlank() || !ids.add(e.id())) issues.add(new Issue(e.id(),"id","DUPLICATE_ID"));
@@ -46,7 +54,7 @@ public final class Guide {
             }
             if (phase == Phase.CUT && (e.code() != null || e.sub() != null))
                 issues.add(new Issue(e.id(),"code","CUT_ONLY"));
-            if ((e.code() != null || e.sub() != null || (complete && phase != Phase.CUT)) && !validType(e))
+            if ((e.code() != null || e.sub() != null || (complete && phase != Phase.CUT)) && !definition.validType(e))
                 issues.add(new Issue(e.id(),"code","INVALID_LABEL"));
             Integer expected = null;
             if (proposition(e)) {

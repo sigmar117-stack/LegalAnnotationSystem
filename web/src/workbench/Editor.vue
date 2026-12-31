@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { affected, label, propositionRoles, removeElement, setElement, suggest, types } from './model.js'
+import { affected, label, propositionRoles, removeElement, setElement, suggest, types as defaultTypes } from './model.js'
 import { addRelation, expand, kinds, print } from './relations.js'
 import SourceText from './SourceText.vue'
 import ArgumentGraph from './ArgumentGraph.vue'
@@ -15,7 +15,9 @@ const canType = computed(() => editable && (!doc.phase || typing))
 const canLink = computed(() => editable && (!doc.phase || doc.phase === 'RELATION'))
 const selected = ref('')
 const range = ref(null)
-const type = ref('SF')
+const types = doc.guide ? Object.fromEntries(doc.guide.elements.map(e => [e.code, e.name])) : defaultTypes
+const initialType = Object.keys(types)[0]
+const type = ref(initialType)
 const message = ref('')
 const expression = ref('')
 const editingId = ref('')
@@ -68,7 +70,7 @@ function choose(id) {
   range.value = null
   message.value = replacement.value = ''
   removing.value = merging.value = cuts.value = false
-  if (marked.value) type.value = label(marked.value) || 'SF'
+  if (marked.value) type.value = label(marked.value) || initialType
   window.getSelection().removeAllRanges()
 }
 function selectRange(r) {
@@ -123,7 +125,7 @@ function keys(e) {
   if (document.querySelector('dialog[open]')) return
   if (e.key === 'Escape') choose('')
   if (e.ctrlKey || e.altKey || e.metaKey || e.target.matches('select, textarea, input')) return
-  if ((range.value || (typing && marked.value)) && canType.value && /^[1-6]$/.test(e.key)) apply(shortcuts[e.key - 1])
+  if ((range.value || (typing && marked.value)) && canType.value && /^[1-6]$/.test(e.key) && shortcuts[e.key - 1]) apply(shortcuts[e.key - 1])
   if (['j', 'k'].includes(e.key.toLowerCase())) {
     const i = snapshot.elements.indexOf(marked.value) + (e.key.toLowerCase() === 'j' ? 1 : -1)
     if (snapshot.elements[i]) choose(snapshot.elements[i].id)

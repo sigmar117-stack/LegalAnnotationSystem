@@ -1,6 +1,6 @@
 package cn.edu.nju.legal.integration;
 
-import cn.edu.nju.legal.annotation.Guide;
+import cn.edu.nju.legal.annotation.GuideRegistry;
 import cn.edu.nju.legal.common.AuditService;
 import cn.edu.nju.legal.document.DocumentService;
 import cn.edu.nju.legal.formal.FormalPlatformAccess;
@@ -12,11 +12,13 @@ import java.util.Optional;
 import java.util.Set;
 
 final class FormalPlatformAdapter implements FormalPlatformAccess {
+    private final GuideRegistry guides;
     private final TeamAccess teams;
     private final DocumentService documents;
     private final AuditService audit;
 
-    FormalPlatformAdapter(TeamAccess teams, DocumentService documents, AuditService audit) {
+    FormalPlatformAdapter(TeamAccess teams, DocumentService documents, AuditService audit,GuideRegistry guides) {
+        this.guides=guides;
         this.teams = teams;
         this.documents = documents;
         this.audit = audit;
@@ -50,7 +52,7 @@ final class FormalPlatformAdapter implements FormalPlatformAccess {
 
     @Override
     public boolean guideAvailable(String teamId, String guideVersion) {
-        return Guide.VERSION.equals(guideVersion);
+        return guides.available(teamId,guideVersion);
     }
 
     @Override

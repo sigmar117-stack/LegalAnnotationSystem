@@ -89,12 +89,15 @@ try {
     if ($PlatformOnly) {
         $connection = @('--no-defaults', '--protocol=tcp', '--host=127.0.0.1', "--port=$port", '--user=root', '--default-character-set=utf8mb4')
         $fixtures = @(
-            @{ Database = 'platform_test'; Variable = 'LEGAL_TEST_DB_URL'; Scripts = @('01-platform.sql','03-formal.sql','04-teaching.sql') },
-            @{ Database = 'formal_platform_test'; Variable = 'LEGAL_FORMAL_TEST_DB_URL'; Scripts = @('01-platform.sql','03-formal.sql','04-teaching.sql') }
+            @{ Database = 'platform_test'; Variable = 'LEGAL_TEST_DB_URL'; Scripts = @('01-platform.sql','02-annotation.sql','03-formal.sql','04-teaching.sql') },
+            @{ Database = 'formal_platform_test'; Variable = 'LEGAL_FORMAL_TEST_DB_URL'; Scripts = @('01-platform.sql','02-annotation.sql','03-formal.sql','04-teaching.sql') }
         )
+        if ($env:LEGAL_TEST_HTTP -eq 'true') {
+            $fixtures += @{ Database = 'http_test'; Variable = 'LEGAL_HTTP_TEST_DB_URL'; Scripts = $fixtures[0].Scripts }
+        }
         if ($MeasureHandoff) { $fixtures = @($fixtures[1]) }
         $savedEnvironment = @{}
-        foreach ($name in 'LEGAL_TEST_DB_URL','LEGAL_FORMAL_TEST_DB_URL','LEGAL_TEST_DB_USERNAME','LEGAL_TEST_DB_PASSWORD','LEGAL_MEASURE_HANDOFF') {
+        foreach ($name in 'LEGAL_TEST_DB_URL','LEGAL_FORMAL_TEST_DB_URL','LEGAL_HTTP_TEST_DB_URL','LEGAL_TEST_DB_USERNAME','LEGAL_TEST_DB_PASSWORD','LEGAL_MEASURE_HANDOFF') {
             $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
         }
         try {

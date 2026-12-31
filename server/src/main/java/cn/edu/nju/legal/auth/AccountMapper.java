@@ -19,6 +19,9 @@ public interface AccountMapper {
                            Instant createdAt) {
     }
 
+    @org.apache.ibatis.annotations.Insert("INSERT INTO teaching_creator(user_id) VALUES(#{user}) ON DUPLICATE KEY UPDATE user_id=user_id")
+    void grantTestTeacher(@Param("user") String user);
+
     AccountRow findByEmail(@Param("domain") String domain, @Param("email") String email);
 
     AccountRow lockByEmail(@Param("domain") String domain, @Param("email") String email);

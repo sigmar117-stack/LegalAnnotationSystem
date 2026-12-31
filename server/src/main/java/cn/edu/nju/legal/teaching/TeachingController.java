@@ -25,7 +25,7 @@ public record TeachingController(AuthService auth, TeachingService service) {
         return Success.of(service.configure(c,null,input));
     }
 
-    @PutMapping("/exercises/{id}")
+    @RequestMapping(value="/exercises/{id}",method={RequestMethod.PUT,RequestMethod.PATCH})
     public Success<?> update(@ModelAttribute(value="actor",binding=false) Context c,
             @PathVariable String id,
             @RequestBody Configuration input) {
@@ -44,6 +44,17 @@ public record TeachingController(AuthService auth, TeachingService service) {
             @PathVariable String id,
             @RequestBody Command input) {
         return Success.of(service.command(c,id,input,true));
+    }
+
+    @PostMapping("/exercise-items/{id}/publication")
+    public Success<?> publication(@ModelAttribute(value="actor",binding=false) Context c,
+            @PathVariable String id,@RequestBody Command input) {
+        return Success.of(service.publication(c,id,input));
+    }
+
+    @GetMapping("/exercises/{id}/results/me")
+    public Success<?> results(@ModelAttribute(value="actor",binding=false) Context c,@PathVariable String id) {
+        return Success.of(service.results(c,id));
     }
 
     @GetMapping("/exercises/{id}/statistics")

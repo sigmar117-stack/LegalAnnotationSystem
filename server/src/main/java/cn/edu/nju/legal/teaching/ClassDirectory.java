@@ -46,6 +46,11 @@ public class ClassDirectory implements OrganizationDirectory {
     @Transactional
     public ClassInfo create(String user,String name) {
         if (name == null || name.isBlank() || name.length()>150) throw ApiException.invalid("请填写班级名称，最多 150 字");
+        boolean authorized=Boolean.TRUE.equals(db.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM teaching_creator WHERE user_id=?)
+                OR EXISTS(SELECT 1 FROM course_member WHERE user_id=? AND role_code='TEACHER')
+            """,Boolean.class,user,user));
+        if (!authorized) throw ApiException.forbidden("请先取得建班权限");
         var info = new ClassInfo(Ids.newId(),name.trim(),Ids.randomChars("ABCDEFGHJKLMNPQRSTUVWXYZ23456789",10));
         db.update("INSERT INTO course_class VALUES(?,?,?,UTC_TIMESTAMP(6))",info.id(),info.name(),info.classCode());
         db.update("INSERT INTO course_member VALUES(?,?,'TEACHER',UTC_TIMESTAMP(6))",info.id(),user);
@@ -73,10 +78,15 @@ public class ClassDirectory implements OrganizationDirectory {
     }
 
     public List<Person> members(String id,String user) {
+        return membersBefore(id,user,null);
+    }
+
+    List<Person> membersBefore(String id,String user,Instant cutoff) {
         require(id,user,"TEACHER");
+        java.sql.Timestamp end=cutoff==null?null:java.sql.Timestamp.from(cutoff);
         return db.query("""
             SELECT a.id,a.name,a.email,m.role_code FROM course_member m JOIN account a ON a.id=m.user_id
-            WHERE m.class_id=? ORDER BY m.joined_at,m.user_id
-            """,(r,i)->new Person(r.getString(1),r.getString(2),r.getString(3),role(r.getString(4))),id);
+            WHERE m.class_id=? AND (? IS NULL OR m.joined_at<?) ORDER BY m.joined_at,m.user_id
+            """,(r,i)->new Person(r.getString(1),r.getString(2),r.getString(3),role(r.getString(4))),id,end,end);
     }
 }

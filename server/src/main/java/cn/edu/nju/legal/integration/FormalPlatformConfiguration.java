@@ -43,8 +43,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Configuration(proxyBeanMethods = false)
 class FormalPlatformConfiguration {
     @Bean
-    FormalPlatformAccess formalPlatformAccess(TeamAccess teams, DocumentService documents, AuditService audit) {
-        return new FormalPlatformAdapter(teams, documents, audit);
+    FormalPlatformAccess formalPlatformAccess(TeamAccess teams, DocumentService documents, AuditService audit,
+                                              cn.edu.nju.legal.annotation.GuideRegistry guides) {
+        return new FormalPlatformAdapter(teams, documents, audit,guides);
     }
 
     @Bean

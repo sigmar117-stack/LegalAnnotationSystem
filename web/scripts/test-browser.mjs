@@ -109,7 +109,8 @@ try {
   await grade.click()
   await student.getByText('已提交，等待公布答案。').waitFor()
   await click(student,'关闭')
-  await exercise.getByText('公布答案').click()
+  await exercise.getByRole('button',{name:lesson,exact:true}).click()
+  await click(teacher,'公布本篇')
   await exercise.getByText(/已公布/).waitFor()
   await grade.click()
   await student.getByText('相似率 100%').waitFor()
@@ -119,7 +120,7 @@ try {
   await student.getByLabel('要素类型').selectOption('GF')
   await click(student,'更新')
   await click(student,'提交补练')
-  await student.getByText('补练相似率 80%').waitFor()
+  await student.getByText('补练相似率 77.8%').waitFor()
   await student.getByRole('link',{name:'返回列表'}).click()
   await student.getByText(/第 1 次补练/).waitFor()
   await student.getByText('相似率 100%',{exact:true}).waitFor()
@@ -150,6 +151,12 @@ try {
   await curator.locator('.board svg').waitFor()
   assert.equal(await curator.getByLabel('关系表达式').count(),0)
   console.log('Formal pages and image archive passed')
+  const guides=origin+'/api/formal/teams/team-a/guides'
+  const original=(await (await admin.request.get(guides+'/v1.2')).json()).data
+  const version='v-test-'+Date.now()
+  const elements=original.elements.map(e=>e.code==='SF'?{...e,name:'本团事实判断'}:e)
+  const created=await admin.request.post(guides,{data:{version,elements,parents:original.parents}})
+  assert.ok(created.ok())
   const title='浏览器验收-'+Date.now()
   await nav(admin,'文书库')
   await click(admin,'导入文书')
@@ -178,6 +185,7 @@ try {
   await click(admin,'新建任务')
   await admin.getByLabel('名称',{exact:true}).fill(title)
   await admin.getByLabel('统一截止时间').fill(new Date(Date.now()+259200000).toISOString().slice(0,16))
+  await admin.getByLabel('指南版本').fill(version)
   await admin.getByLabel('裁定员甲').check()
   await admin.getByLabel(title,{exact:true}).check()
   for (const name of ['标注员甲','标注员乙']) await admin.getByLabel(name).check()
@@ -225,6 +233,7 @@ try {
     await p.locator('.wb-top').getByText('要素标注阶段', { exact:true }).waitFor()
     for(const [i,code] of ['SF','SM'].entries()) {
       await p.locator('.element-list button').nth(i).click()
+      assert.match(await p.getByLabel('要素类型').textContent(),/本团事实判断/)
       await p.getByLabel('要素类型').selectOption(code)
       await click(p,'更新')
     }

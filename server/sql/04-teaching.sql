@@ -43,3 +43,8 @@ CREATE TABLE IF NOT EXISTS teaching_receipt (
   fingerprint CHAR(64) NOT NULL, response JSON NOT NULL,
   PRIMARY KEY(class_id,user_id,request_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- 由账号管理员授权首次建班。既有班级教师可继续建班。
+CREATE TABLE IF NOT EXISTS teaching_creator (
+  user_id VARCHAR(128) PRIMARY KEY
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

@@ -8,14 +8,14 @@ import org.springframework.stereotype.Service;
 import java.util.*;
 
 @Service
-public record AnnotationService(DocumentService documents) implements FormalAnnotationAccess {
+public record AnnotationService(DocumentService documents,GuideRegistry guides) implements FormalAnnotationAccess {
     @Override public Optional<Document> document(String team,String revision) {
         return documents.findConfirmedFormalRevision(team, revision)
             .map(value -> new Document(value.revisionId(), value.text(), new Range(value.reasonStart(), value.reasonEnd())));
     }
 
     @Override public List<Issue> validate(Document document,Snapshot snapshot,Phase phase,boolean complete) {
-        return Guide.validate(document,snapshot,phase,complete);
+        return Guide.validate(document,snapshot,phase,complete,guides.forRevision(document.revisionId(),snapshot.guideVersion()));
     }
     @Override public Metric compare(Document document,Phase phase,String guide,List<Snapshot> candidates) {
         return Alignment.compare(phase,candidates);
@@ -39,7 +39,7 @@ public record AnnotationService(DocumentService documents) implements FormalAnno
         var graphRelations = snapshot.relations().stream().map(r -> Map.of(
             "relationId",r.relationId(),"kind",r.kind(),"args",r.args().stream()
                 .map(a -> Map.of("op",a.op(),"id",a.id())).toList())).toList();
-        return Map.of("roles",roles,"relations",graphRelations,"version",Guide.VERSION);
+        return Map.of("roles",roles,"relations",graphRelations,"version",snapshot.guideVersion());
     }
 
     @Override public List<Group> exchangeGroups(Document document,Snapshot snapshot,Map<String,Object> graph) {

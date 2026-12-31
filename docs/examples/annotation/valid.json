@@ -1,0 +1,39 @@
+{
+  "scopeId": "G1",
+  "revisionId": "V3",
+  "guideVersion": "v1.2",
+  "elements": [
+    {
+      "id": "e1",
+      "seq": 1,
+      "start": 0,
+      "end": 5,
+      "code": "SF",
+      "sub": null
+    },
+    {
+      "id": "e2",
+      "seq": 2,
+      "start": 5,
+      "end": 10,
+      "code": "SM",
+      "sub": null
+    }
+  ],
+  "relations": [
+    {
+      "relationId": "r1",
+      "kind": "S",
+      "args": [
+        {
+          "op": "proposition",
+          "id": "e1"
+        },
+        {
+          "op": "proposition",
+          "id": "e2"
+        }
+      ]
+    }
+  ]
+}
