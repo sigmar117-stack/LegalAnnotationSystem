@@ -46,8 +46,13 @@ export function workspace(scope, kind, workId) {
       pendingDraft = null
       writeDraft = retryableWrite()
     },
+    async withGuide(data) {
+      const version = data.snapshot?.guideVersion
+      if (version && version !== 'v1.2') data.guide = await request(scope + '/guides/' + encodeURIComponent(version))
+      return data
+    },
     async read() {
-      const data = await request(path)
+      const data = await this.withGuide(await request(path))
       return personal ? annotationDoc(data) : data
     },
     importDraft(doc, file) {

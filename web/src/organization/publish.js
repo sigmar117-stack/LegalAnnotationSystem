@@ -15,7 +15,7 @@ export function publication(form, formal) {
   if (!deadline) throw Error('请填写任务截止时间。')
   if (!arbiterIds.length) throw Error('请指定本任务的裁定员。')
   return {
-    ...base, curatorIds: arbiterIds, defaultCuratorId: arbiterIds[0], guideVersion: 'v1.2',
+    ...base, curatorIds: arbiterIds, defaultCuratorId: arbiterIds[0], guideVersion: form.guideVersion?.trim() || 'v1.2',
     items: selected.map(({ title, revisionId, annotatorIds, dueAt, finalCuratorId }) => {
       if (!annotatorIds.length) throw Error('请为《' + title + '》指定标注员。')
       if (finalCuratorId && !arbiterIds.includes(finalCuratorId)) throw Error('请重新选择《' + title + '》的负责人。')

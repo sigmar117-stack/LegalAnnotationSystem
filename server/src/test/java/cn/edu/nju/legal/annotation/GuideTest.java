@@ -32,24 +32,32 @@ class GuideTest {
         var b=new Snapshot("a","v","v1.2",List.of(
             new Element("x",1,0,4,"SF",null),a.elements().get(2),a.elements().get(3)),List.of());
         assertEquals("33.33",Alignment.compare(Phase.CUT,List.of(a,b)).percent().toPlainString());
-        assertEquals("90.0",Alignment.similarity(new Snapshot("a","v","v1.2",a.elements(),List.of()),b).toPlainString());
+        assertEquals("40.0",Alignment.similarity(new Snapshot("a","v","v1.2",a.elements(),List.of()),b).toPlainString());
     }
 
-    @Test void weightedScoreRespectsDirectionAndAlignedReferences() {
+    @Test void exactIntervalsAndDirection() {
         var e=List.of(new Element("p",1,0,4,"SF",null),new Element("q",2,4,8,"SM",null));
         var f=List.of(new Element("x",1,0,5,"SF",null),new Element("y",2,5,8,"SM",null));
         var a=new Snapshot("a","v","v1.2",e,List.of(new Relation("s","S",List.of(p("p"),p("q")))));
         var b=new Snapshot("b","v","v1.2",f,List.of(new Relation("t","S",List.of(p("x"),p("y")))));
-        assertEquals("100.0",Alignment.similarity(a,b).toPlainString());
+        assertEquals("0.0",Alignment.similarity(a,b).toPlainString());
         assertFalse(Alignment.evaluate(a,b).feedback().isEmpty());
-        var reversed=new Snapshot("b","v","v1.2",f,List.of(new Relation("t","S",List.of(p("y"),p("x")))));
-        assertEquals("70.0",Alignment.similarity(a,reversed).toPlainString());
-        var wrong=new Snapshot("b","v","v1.2",List.of(f.get(0),new Element("y",2,5,8,"SF",null)),b.relations());
-        assertEquals("80.0",Alignment.similarity(a,wrong).toPlainString());
+        var reversed=new Snapshot("b","v","v1.2",e,List.of(new Relation("t","S",List.of(p("q"),p("p")))));
+        assertEquals("66.7",Alignment.similarity(a,reversed).toPlainString());
+        var wrong=new Snapshot("b","v","v1.2",List.of(e.get(0),new Element("q",2,4,8,"SF",null)),List.of());
+        assertEquals("44.4",Alignment.similarity(a,wrong).toPlainString());
+    }
+
+    @Test void skipEmptyDimensions() {
+        var empty=new Snapshot("a","v","v1.2",List.of(),List.of());
+        assertNull(Alignment.similarity(empty,empty));
+        var non=new Snapshot("a","v","v1.2",List.of(new Element("z",null,0,2,"IS",null)),List.of());
+        assertEquals("100.0",Alignment.similarity(non,non).toPlainString());
+        assertEquals("0.0",Alignment.similarity(non,empty).toPlainString());
     }
 
     @Test void compiledGraphCanBeFrozenForSubmission() {
-        var graph = new AnnotationService(null).compile(document,example("a"));
+        var graph = new AnnotationService(null,null).compile(document,example("a"));
         assertEquals(graph,cn.edu.nju.legal.formal.FormalWorkspace.frozenMap(graph));
     }
 

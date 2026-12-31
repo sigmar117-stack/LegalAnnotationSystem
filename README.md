@@ -11,11 +11,12 @@
 ```powershell
 mysql -u root -p -e "CREATE DATABASE legal_dev CHARACTER SET utf8mb4 COLLATE utf8mb4_bin"
 mysql -u root -p --default-character-set=utf8mb4 legal_dev -e "SOURCE server/sql/01-platform.sql"
+mysql -u root -p --default-character-set=utf8mb4 legal_dev -e "SOURCE server/sql/02-annotation.sql"
 mysql -u root -p --default-character-set=utf8mb4 legal_dev -e "SOURCE server/sql/03-formal.sql"
 mysql -u root -p --default-character-set=utf8mb4 legal_dev -e "SOURCE server/sql/04-teaching.sql"
 ```
 
-已有数据库先核对表结构。如果旧版教学表的 kind 只有 answer 和 exercise 两种取值，请先备份并执行 [补练迁移脚本](server/sql/migrations/add-retry.sql)。指南规则随代码发布，建库只用上面三个脚本。服务默认连接 localhost 的 3306 端口和 legal_dev 库。可设置 `LEGAL_DB_URL` 覆盖 JDBC 地址，保留 `connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true`。通过 `LEGAL_DB_USERNAME` 和 `LEGAL_DB_PASSWORD` 设置用户名和密码。
+已有数据库先核对表结构。如果旧版教学表的 kind 只有 answer 和 exercise 两种取值，请先备份并执行 [补练迁移脚本](server/sql/migrations/add-retry.sql)。已有集成库也需执行 02 和 04 脚本以新增指南及建班授权表。服务默认连接 localhost 的 3306 端口和 legal_dev 库。可设置 `LEGAL_DB_URL` 覆盖 JDBC 地址，保留 `connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true`。通过 `LEGAL_DB_USERNAME` 和 `LEGAL_DB_PASSWORD` 设置用户名和密码。
 
 ### 2. 构建前端和服务
 

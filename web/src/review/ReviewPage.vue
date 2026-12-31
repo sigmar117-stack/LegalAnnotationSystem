@@ -65,7 +65,7 @@ async function run(fn) {
 
 async function load() {
   if (finals) {
-    doc.value = annotationDoc(await request(scope + '/finals/' + encodeURIComponent(id)))
+    doc.value = annotationDoc(await api.withGuide(await request(scope + '/finals/' + encodeURIComponent(id))))
   } else if (staged) {
     const path = item + '/phase-review'
     const query = '?phase=' + phase.value
@@ -104,12 +104,12 @@ function refresh(next) {
   run(load)
 }
 function accept(submission, entryId) {
-  run(() => {
+  run(async () => {
     if (staged) {
       if (dirty.value && !confirm('替换当前统一稿？')) return
       const snapshot = JSON.parse(JSON.stringify(submission.snapshot))
       snapshot.scopeId = id
-      doc.value = annotationDoc({ document:data.value.document, snapshot, phase:phase.value })
+      doc.value = annotationDoc(await api.withGuide({ document:data.value.document, snapshot, phase:phase.value }))
     } else {
       Object.assign(doc.value, adopt(doc.value,submission,entryId))
     }

@@ -92,10 +92,10 @@ async function teaching() {
   assert.equal(revision.draftRev,0)
   await student(retry+'/draft',{...save,requestId:uid(),snapshot:{...revision.snapshot,relations:[]}},'PUT')
   const again={draftRev:1,requestId:uid()}
-  assert.equal((await student(item+'/retries',again)).evaluation.similarity,70)
+  assert.equal((await student(item+'/retries',again)).evaluation.similarity,66.7)
   assert.equal((await student(item+'/retries',again)).attemptNo,1)
   const grade=await student(item+'/feedback')
-  assert.equal(grade.retry.evaluation.similarity,70)
+  assert.equal(grade.retry.evaluation.similarity,66.7)
   assert.equal(grade.similarity,100)
   assert.equal(grade.attemptNo,2)
   await teacher(item+'/feedback',null,'GET',403)
@@ -126,6 +126,10 @@ async function teaching() {
   const feedback=c+'exercise-items/'+timed+'/feedback'
   assert.equal((await student(feedback)).published,false)
   await new Promise(resolve=>setTimeout(resolve,Math.max(0,Date.parse(config.deadline)-Date.now()+150)))
+  const limit=Date.now()+35000
+  while (!(await student(feedback)).published && Date.now()<limit) {
+    await new Promise(resolve=>setTimeout(resolve,500))
+  }
   assert.equal((await student(feedback)).published,true)
   assert.equal((await second(feedback)).answer,undefined)
   await student(target+'/draft',{...save,requestId:uid()},'PUT',422)

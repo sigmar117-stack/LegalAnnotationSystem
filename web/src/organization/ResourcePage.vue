@@ -49,7 +49,7 @@ async function changeState(record, publish = false) {
   const formal = page === 'tasks'
   const path = formal ? 'tasks/' + encodeURIComponent(record.taskId) + '/start'
     : 'exercises/' + encodeURIComponent(record.exerciseId) + (publish ? '/publish' : '/close')
-  if (!window.confirm((formal ? '确认启动' : publish ? '公布后将停止正式交卷，已交卷学生可补练。确认公布' : '提前结束后将停止提交，确认结束') + '《' + record.name + '》？')) return
+  if (!window.confirm((formal ? '确认启动' : publish ? '有标准答案的篇目将停止交卷并公布，缺答案的篇目保持原状。确认公布' : '提前结束后将停止提交，确认结束') + '《' + record.name + '》？')) return
   busy.value = true
   try {
     await write(scope + '/' + path, 'POST')
@@ -81,7 +81,7 @@ function display(item) {
     case 'answers': return { title:item.title, detail:item.kind, status:item.answerReady ? '已确认' : '待标注' }
     case 'guide': return { title: item.code, detail: item.name }
     case 'tasks': return taskRow(item)
-    case 'exercises': case 'statistics': return { title: item.name, detail: localTime(item.deadline), status: (item.published || item.closedAt || Date.parse(item.deadline) <= Date.now() ? '已结束' : '进行中') + (item.published ? ' · 已公布' : ' · 未公布') }
+    case 'exercises': case 'statistics': return { title: item.name, detail: localTime(item.deadline), status: (item.published || item.closedAt || Date.parse(item.deadline) <= Date.now() ? '已结束' : '进行中') + (item.published ? ' · 已公布' : item.items.some(i => i.answerId) ? ' · 部分已公布' : ' · 未公布') }
     case 'assignments': return assignmentRow(item)
     case 'practice': case 'grades': return { title: item.title, detail: [item.exerciseName, localTime(item.deadline)].filter(Boolean).join(' · '), status: item.status + (item.published && item.submitted ? ' · 已公布' : '') }
     default: return { title: item.title, detail: item.kind, status: item.status }
@@ -142,7 +142,7 @@ onMounted(reload)
         <small class="muted">{{ row.status }}</small>
         <button v-if="page === 'tasks' && row.item.stage === 'DRAFT' && roles.some(r => ['最高管理', '管理员'].includes(r))" class="btn" :disabled="busy" @click="changeState(row.item)">启动任务</button>
         <button v-if="page === 'exercises' && !row.item.published && !row.item.closedAt && Date.parse(row.item.deadline) > Date.now()" class="btn" :disabled="busy" @click="changeState(row.item)">提前结束</button>
-        <button v-if="page === 'exercises' && !row.item.published" class="btn" :disabled="busy" @click="changeState(row.item,true)">公布答案</button>
+        <button v-if="page === 'exercises' && !row.item.published && row.item.items.some(i => i.publicationStatus === 'READY')" class="btn" :disabled="busy" @click="changeState(row.item,true)">公布答案</button>
       </div>
     </div>
   </div>

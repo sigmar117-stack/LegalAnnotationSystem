@@ -1,6 +1,7 @@
 package cn.edu.nju.legal.document;
 
 import cn.edu.nju.legal.annotation.Guide;
+import cn.edu.nju.legal.annotation.GuideRegistry;
 import cn.edu.nju.legal.auth.*;
 import cn.edu.nju.legal.common.ApiException;
 import cn.edu.nju.legal.common.ApiResponse.Success;
@@ -12,7 +13,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/{domain:formal|teaching}/{collection:teams|classes}/{org}")
-public record DocumentController(AuthService auth,DocumentService documents) {
+public record DocumentController(AuthService auth,DocumentService documents,GuideRegistry guides) {
     public record Text(String text) {}
 
     @ModelAttribute("scope")
@@ -52,9 +53,14 @@ public record DocumentController(AuthService auth,DocumentService documents) {
     public Success<Map<String,String>> remove(@ModelAttribute(value="scope",binding=false) Scope s,@PathVariable String id) {
         return Success.of(documents.remove(s,id));
     }
-    @GetMapping("/guides/v1.2")
-    public Success<Map<String,Object>> guide(@ModelAttribute(value="scope",binding=false) Scope s) {
-        documents.authorize(s,false);
-        return Success.of(Map.of("version",Guide.VERSION,"elements",Guide.TYPES,"relations",Guide.RELATIONS));
+    @GetMapping("/guides/{version}")
+    public Success<?> guide(@ModelAttribute(value="scope",binding=false) Scope s,@PathVariable String version) {
+        return Success.of(guides.read("TEAM".equals(s.type()),s.id(),s.actor(),version));
+    }
+
+    @PostMapping("/guides")
+    public Success<?> publish(@ModelAttribute(value="scope",binding=false) Scope s,@RequestBody Guide.Definition input) {
+        if (!"TEAM".equals(s.type())) throw ApiException.notFound("班级不发布指南");
+        return Success.of(guides.publish(s.id(),s.actor(),input));
     }
 }

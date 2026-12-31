@@ -45,6 +45,7 @@ public class TestIdentitySeeder {
         String cur1 = ensureAccount("u-cur1", SystemDomain.FORMAL, "裁定员甲", "cur1@test.local", "测试单位", hash, now);
         String ownerB = ensureAccount("u-owner-b", SystemDomain.FORMAL, "乙团负责人", "owner-b@test.local", "测试单位", hash, now);
         String teacher = ensureAccount("t-teacher", SystemDomain.TEACHING, "测试教师", "teacher@test.local", "测试班级", hash, now);
+        accounts.grantTestTeacher(teacher);
         String stu1 = ensureAccount("s-stu1", SystemDomain.TEACHING, "测试学生一", "stu1@test.local", "测试班级", hash, now);
         String stu2 = ensureAccount("s-stu2", SystemDomain.TEACHING, "测试学生二", "stu2@test.local", "测试班级", hash, now);
 

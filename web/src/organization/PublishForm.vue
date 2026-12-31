@@ -5,7 +5,7 @@ import { publication, localInput } from './publish.js'
 
 const { scope, formal, item:exercise } = defineProps({ scope: String, formal: Boolean, item:Object })
 const emit = defineEmits(['done', 'close', 'expired'])
-const form = reactive({ name: '', deadline: '', arbiterIds: [], autoPublish: false, items: [] })
+const form = reactive({ guideVersion: 'v1.2', name: '', deadline: '', arbiterIds: [], autoPublish: false, items: [] })
 const members = ref([])
 const busy = ref(false)
 const error = ref('')
@@ -46,6 +46,13 @@ function send() {
     emit('done',exercise ? '练习已修改。' : '')
   })
 }
+function publishItem(entry) {
+  if (!window.confirm('公布《' + entry.title + '》后，本篇将停止交卷。确认公布？')) return
+  run(async () => {
+    await write(scope + '/exercise-items/' + encodeURIComponent(entry.exerciseItemId) + '/publication', 'POST')
+    emit('done', '本篇答案已公布。')
+  })
+}
 </script>
 
 <template>
@@ -53,12 +60,22 @@ function send() {
     <div class="box-head row"><strong>{{ formal ? '新建标注任务' : exercise ? '修改练习' : '布置练习' }}</strong>
       <button type="button" class="link" :disabled="busy" @click="$emit('close')">取消</button>
     </div>
-    <fieldset :disabled="busy || !!exercise?.closedAt || !!exercise?.published">
+    <section v-if="exercise">
+      <strong>逐篇公布答案</strong>
+      <div v-for="entry in exercise.items" :key="entry.exerciseItemId" class="row">
+        <span>{{ entry.title }}</span>
+        <small v-if="entry.answerId">已公布</small>
+        <small v-else-if="!entry.answerReady">标准答案待补</small>
+        <button v-else type="button" class="btn" :disabled="busy" @click="publishItem(entry)">公布本篇</button>
+      </div>
+    </section>
+    <fieldset :disabled="busy || !!exercise?.closedAt || exercise?.items.some(i => i.answerId) || Date.parse(exercise?.deadline) <= Date.now()">
       <div class="fields">
         <label>名称<input v-model="form.name" required></label>
         <label>统一截止时间<input v-model="form.deadline" type="datetime-local" required></label>
       </div>
       <div v-if="formal">
+        <label>指南版本<input v-model="form.guideVersion" required maxlength="128"></label>
         <strong>裁定员</strong>
         <label v-for="u in members.filter(u => u.roles.includes('裁定员'))" :key="u.accountId" class="option">
           <input v-model="form.arbiterIds" type="checkbox" :value="u.accountId">{{ u.name }}
