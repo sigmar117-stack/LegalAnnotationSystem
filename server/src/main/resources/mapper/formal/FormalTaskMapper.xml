@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.edu.nju.legal.formal.FormalTaskMapper">
+    <sql id="taskColumns">id, team_id AS teamId, name, guide_version AS guideVersion, deadline, stage, created_by AS createdBy, created_at AS createdAt</sql>
+    <select id="selectTasks" resultType="cn.edu.nju.legal.formal.FormalTaskMapper$TaskRow">
+        SELECT <include refid="taskColumns"/> FROM formal_task WHERE team_id = #{value} ORDER BY created_at, id
+    </select>
+    <select id="selectHandoffTaskIds" resultType="string">
+        <if test="annotation">
+            SELECT DISTINCT t.id
+            FROM formal_assignment a
+            JOIN formal_task_item i ON i.id = a.task_item_id
+            JOIN formal_task t ON t.id = i.task_id
+            WHERE a.user_id = #{memberId} AND a.active = TRUE AND i.finalized = FALSE
+              AND t.team_id = #{teamId}
+        </if>
+        <if test="annotation and curation">UNION</if>
+        <if test="curation">
+            SELECT t.id
+            FROM formal_task_curator c
+            JOIN formal_task t ON t.id = c.task_id
+            WHERE c.user_id = #{memberId} AND t.team_id = #{teamId} AND t.stage &lt;&gt; 'OUTPUT'
+        </if>
+    </select>
+    <select id="selectTaskIdByItem" resultType="string">
+        SELECT i.task_id FROM formal_task_item i JOIN formal_task t ON t.id = i.task_id
+        WHERE t.team_id = #{teamId} AND i.id = #{itemId}
+    </select>
+    <select id="selectTaskIdByAssignment" resultType="string">
+        SELECT i.task_id FROM formal_assignment a JOIN formal_task_item i ON i.id = a.task_item_id
+        JOIN formal_task t ON t.id = i.task_id WHERE t.team_id = #{teamId} AND a.id = #{assignmentId}
+    </select>
+    <select id="lockTask" resultType="cn.edu.nju.legal.formal.FormalTaskMapper$TaskRow">
+        SELECT <include refid="taskColumns"/> FROM formal_task WHERE team_id = #{teamId} AND id = #{taskId} FOR UPDATE
+    </select>
+    <select id="selectItems" resultType="cn.edu.nju.legal.formal.FormalTaskMapper$ItemRow">
+        SELECT id, task_id AS taskId, revision_id AS revisionId, deadline, final_curator_id AS finalCuratorId,
+               source_set_rev AS sourceSetRev, finalized FROM formal_task_item WHERE task_id = #{value} ORDER BY id
+    </select>
+    <select id="selectCurators" resultType="string">
+        SELECT user_id FROM formal_task_curator WHERE task_id = #{value} ORDER BY user_id
+    </select>
+    <select id="selectAssignments" resultType="cn.edu.nju.legal.formal.FormalTaskMapper$AssignmentRow">
+        SELECT a.id, a.task_item_id AS taskItemId, a.user_id AS userId, a.deadline, a.active, a.progress,
+               a.replaces_assignment_id AS replacesAssignmentId FROM formal_assignment a
+        JOIN formal_task_item i ON i.id = a.task_item_id WHERE i.task_id = #{value}
+        ORDER BY a.id
+    </select>
+    <insert id="insertTask">
+        INSERT INTO formal_task (id, team_id, name, guide_version, deadline, stage, created_by, created_at)
+        VALUES (#{id}, #{teamId}, #{name}, #{guideVersion}, #{deadline}, #{stage}, #{createdBy}, #{createdAt})
+    </insert>
+    <insert id="insertItem">
+        INSERT INTO formal_task_item (id, task_id, revision_id, deadline, final_curator_id, source_set_rev, finalized)
+        VALUES (#{id}, #{taskId}, #{revisionId}, #{deadline}, #{finalCuratorId}, #{sourceSetRev}, #{finalized})
+    </insert>
+    <insert id="insertCurator">
+        INSERT INTO formal_task_curator (task_id, user_id) VALUES (#{taskId}, #{userId})
+    </insert>
+    <delete id="deleteCurator">
+        DELETE FROM formal_task_curator WHERE task_id = #{taskId} AND user_id = #{userId}
+    </delete>
+    <insert id="insertCuratorHandoff">
+        INSERT INTO formal_curator_handoff (id, task_id, from_user_id, to_user_id, affected_items_json, actor_id, reason, handed_off_at)
+        VALUES (#{id}, #{taskId}, #{fromUserId}, #{toUserId},
+        JSON_ARRAY(<foreach collection="affectedItemIds" item="itemId" separator=",">#{itemId}</foreach>),
+        #{actorId}, #{reason}, #{at})
+    </insert>
+    <insert id="insertAssignment">
+        INSERT INTO formal_assignment (id, task_item_id, user_id, deadline, active, progress, replaces_assignment_id)
+        VALUES (#{id}, #{taskItemId}, #{userId}, #{deadline}, #{active}, #{progress}, #{replacesAssignmentId})
+    </insert>
+    <update id="updateTask">
+        UPDATE formal_task SET stage = #{stage} WHERE id = #{id} AND team_id = #{teamId}
+    </update>
+    <update id="updateItem">
+        UPDATE formal_task_item SET source_set_rev = #{sourceSetRev}, finalized = #{finalized}, final_curator_id = #{finalCuratorId}
+        WHERE id = #{id} AND task_id = #{taskId}
+    </update>
+    <update id="updateAssignment">
+        UPDATE formal_assignment SET deadline = #{deadline}, active = #{active}, progress = #{progress}
+        WHERE id = #{id} AND task_item_id = #{taskItemId}
+    </update>
+    <insert id="reserveRequest">
+        INSERT INTO formal_task_request (team_id, actor_id, operation, request_id, fingerprint)
+        VALUES (#{teamId}, #{actorId}, #{operation}, #{requestId}, #{fingerprint})
+        ON DUPLICATE KEY UPDATE request_id = request_id
+    </insert>
+    <select id="lockRequest" resultType="cn.edu.nju.legal.formal.FormalTaskMapper$RequestRow">
+        SELECT team_id AS teamId, actor_id AS actorId, operation, request_id AS requestId, fingerprint,
+               response_json AS responseJson FROM formal_task_request
+        WHERE team_id = #{teamId} AND actor_id = #{actorId} AND operation = #{operation} AND request_id = #{requestId} FOR UPDATE
+    </select>
+    <update id="completeRequest">
+        UPDATE formal_task_request SET response_json = #{responseJson}
+        WHERE team_id = #{teamId} AND actor_id = #{actorId} AND operation = #{operation}
+          AND request_id = #{requestId} AND fingerprint = #{fingerprint} AND response_json IS NULL
+    </update>
+</mapper>

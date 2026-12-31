@@ -1,0 +1,569 @@
+[
+  {
+    "name": "完整稿",
+    "text": "甲已交货。乙应付款。",
+    "snapshot": {
+      "scopeId": "G1",
+      "revisionId": "V3",
+      "guideVersion": "v1.2",
+      "elements": [
+        {
+          "id": "e1",
+          "seq": 1,
+          "start": 0,
+          "end": 5,
+          "code": "SF",
+          "sub": null
+        },
+        {
+          "id": "e2",
+          "seq": 2,
+          "start": 5,
+          "end": 10,
+          "code": "SM",
+          "sub": null
+        }
+      ],
+      "relations": [
+        {
+          "relationId": "r1",
+          "kind": "S",
+          "args": [
+            {
+              "op": "proposition",
+              "id": "e1"
+            },
+            {
+              "op": "proposition",
+              "id": "e2"
+            }
+          ]
+        }
+      ]
+    },
+    "save": [],
+    "submit": []
+  },
+  {
+    "name": "未选标签",
+    "text": "甲已交货。乙应付款。",
+    "snapshot": {
+      "scopeId": "G1",
+      "revisionId": "V3",
+      "guideVersion": "v1.2",
+      "elements": [
+        {
+          "id": "e1",
+          "seq": 1,
+          "start": 0,
+          "end": 5,
+          "code": "SF",
+          "sub": null
+        },
+        {
+          "id": "e2",
+          "seq": null,
+          "start": 5,
+          "end": 10,
+          "code": null,
+          "sub": null
+        }
+      ],
+      "relations": []
+    },
+    "save": [],
+    "submit": [
+      "e2.code.INVALID_LABEL"
+    ]
+  },
+  {
+    "name": "错误子类",
+    "text": "甲已交货。乙应付款。",
+    "snapshot": {
+      "scopeId": "G1",
+      "revisionId": "V3",
+      "guideVersion": "v1.2",
+      "elements": [
+        {
+          "id": "e1",
+          "seq": 1,
+          "start": 0,
+          "end": 5,
+          "code": "SF",
+          "sub": null
+        },
+        {
+          "id": "e2",
+          "seq": 2,
+          "start": 5,
+          "end": 10,
+          "code": "SM",
+          "sub": "GM-L"
+        }
+      ],
+      "relations": [
+        {
+          "relationId": "r1",
+          "kind": "S",
+          "args": [
+            {
+              "op": "proposition",
+              "id": "e1"
+            },
+            {
+              "op": "proposition",
+              "id": "e2"
+            }
+          ]
+        }
+      ]
+    },
+    "save": [
+      "e2.code.INVALID_LABEL"
+    ],
+    "submit": [
+      "e2.code.INVALID_LABEL"
+    ]
+  },
+  {
+    "name": "非命题端点",
+    "text": "甲已交货。乙应付款。",
+    "snapshot": {
+      "scopeId": "G1",
+      "revisionId": "V3",
+      "guideVersion": "v1.2",
+      "elements": [
+        {
+          "id": "e1",
+          "seq": 1,
+          "start": 0,
+          "end": 5,
+          "code": "SF",
+          "sub": null
+        },
+        {
+          "id": "e2",
+          "seq": null,
+          "start": 5,
+          "end": 10,
+          "code": "IS",
+          "sub": null
+        }
+      ],
+      "relations": [
+        {
+          "relationId": "r1",
+          "kind": "S",
+          "args": [
+            {
+              "op": "proposition",
+              "id": "e1"
+            },
+            {
+              "op": "proposition",
+              "id": "e2"
+            }
+          ]
+        }
+      ]
+    },
+    "save": [
+      "r1.args[1].UNKNOWN_PROP"
+    ],
+    "submit": [
+      "r1.args[1].UNKNOWN_PROP"
+    ]
+  },
+  {
+    "name": "悬空引用",
+    "text": "甲已交货。乙应付款。",
+    "snapshot": {
+      "scopeId": "G1",
+      "revisionId": "V3",
+      "guideVersion": "v1.2",
+      "elements": [
+        {
+          "id": "e1",
+          "seq": 1,
+          "start": 0,
+          "end": 5,
+          "code": "SF",
+          "sub": null
+        },
+        {
+          "id": "e2",
+          "seq": 2,
+          "start": 5,
+          "end": 10,
+          "code": "SM",
+          "sub": null
+        }
+      ],
+      "relations": [
+        {
+          "relationId": "r1",
+          "kind": "S",
+          "args": [
+            {
+              "op": "proposition",
+              "id": "e1"
+            },
+            {
+              "op": "proposition",
+              "id": "absent"
+            }
+          ]
+        }
+      ]
+    },
+    "save": [
+      "r1.args[1].UNKNOWN_PROP"
+    ],
+    "submit": [
+      "r1.args[1].UNKNOWN_PROP"
+    ]
+  },
+  {
+    "name": "越界",
+    "text": "甲已交货。乙应付款。",
+    "snapshot": {
+      "scopeId": "G1",
+      "revisionId": "V3",
+      "guideVersion": "v1.2",
+      "elements": [
+        {
+          "id": "e1",
+          "seq": 1,
+          "start": 0,
+          "end": 5,
+          "code": "SF",
+          "sub": null
+        },
+        {
+          "id": "e2",
+          "seq": 2,
+          "start": 5,
+          "end": 11,
+          "code": "SM",
+          "sub": null
+        }
+      ],
+      "relations": [
+        {
+          "relationId": "r1",
+          "kind": "S",
+          "args": [
+            {
+              "op": "proposition",
+              "id": "e1"
+            },
+            {
+              "op": "proposition",
+              "id": "e2"
+            }
+          ]
+        }
+      ]
+    },
+    "save": [
+      "e2.start.INVALID_RANGE"
+    ],
+    "submit": [
+      "e2.start.INVALID_RANGE",
+      "null.elements.MISSING_TEXT"
+    ]
+  },
+  {
+    "name": "嵌套反对",
+    "text": "甲已交货。乙应付款。丙。",
+    "snapshot": {
+      "scopeId": "G1",
+      "revisionId": "V3",
+      "guideVersion": "v1.2",
+      "elements": [
+        {
+          "id": "e1",
+          "seq": 1,
+          "start": 0,
+          "end": 5,
+          "code": "SF",
+          "sub": null
+        },
+        {
+          "id": "e2",
+          "seq": 2,
+          "start": 5,
+          "end": 10,
+          "code": "SM",
+          "sub": null
+        },
+        {
+          "id": "e3",
+          "seq": 3,
+          "start": 10,
+          "end": 12,
+          "code": "GF",
+          "sub": null
+        }
+      ],
+      "relations": [
+        {
+          "relationId": "r1",
+          "kind": "S",
+          "args": [
+            {
+              "op": "proposition",
+              "id": "e1"
+            },
+            {
+              "op": "proposition",
+              "id": "e2"
+            }
+          ]
+        },
+        {
+          "relationId": "r2",
+          "kind": "A",
+          "args": [
+            {
+              "op": "proposition",
+              "id": "e3"
+            },
+            {
+              "op": "relation",
+              "id": "r1"
+            }
+          ]
+        }
+      ]
+    },
+    "save": [],
+    "submit": []
+  },
+  {
+    "name": "关系引用环",
+    "text": "甲已交货。乙应付款。丙。",
+    "snapshot": {
+      "scopeId": "G1",
+      "revisionId": "V3",
+      "guideVersion": "v1.2",
+      "elements": [
+        {
+          "id": "e1",
+          "seq": 1,
+          "start": 0,
+          "end": 5,
+          "code": "SF",
+          "sub": null
+        },
+        {
+          "id": "e2",
+          "seq": 2,
+          "start": 5,
+          "end": 10,
+          "code": "SM",
+          "sub": null
+        },
+        {
+          "id": "e3",
+          "seq": 3,
+          "start": 10,
+          "end": 12,
+          "code": "GF",
+          "sub": null
+        }
+      ],
+      "relations": [
+        {
+          "relationId": "r1",
+          "kind": "S",
+          "args": [
+            {
+              "op": "relation",
+              "id": "r2"
+            },
+            {
+              "op": "proposition",
+              "id": "e2"
+            }
+          ]
+        },
+        {
+          "relationId": "r2",
+          "kind": "A",
+          "args": [
+            {
+              "op": "proposition",
+              "id": "e3"
+            },
+            {
+              "op": "relation",
+              "id": "r1"
+            }
+          ]
+        }
+      ]
+    },
+    "save": [
+      "r1.args.CYCLE"
+    ],
+    "submit": [
+      "r1.args.CYCLE",
+      "r1.args[0].INVALID_NESTING"
+    ]
+  },
+  {
+    "name": "相互反对",
+    "text": "甲已交货。乙应付款。",
+    "snapshot": {
+      "scopeId": "G1",
+      "revisionId": "V3",
+      "guideVersion": "v1.2",
+      "elements": [
+        {
+          "id": "e1",
+          "seq": 1,
+          "start": 0,
+          "end": 5,
+          "code": "SF",
+          "sub": null
+        },
+        {
+          "id": "e2",
+          "seq": 2,
+          "start": 5,
+          "end": 10,
+          "code": "SM",
+          "sub": null
+        }
+      ],
+      "relations": [
+        {
+          "relationId": "r1",
+          "kind": "A",
+          "args": [
+            {
+              "op": "proposition",
+              "id": "e1"
+            },
+            {
+              "op": "proposition",
+              "id": "e2"
+            }
+          ]
+        },
+        {
+          "relationId": "r2",
+          "kind": "A",
+          "args": [
+            {
+              "op": "proposition",
+              "id": "e2"
+            },
+            {
+              "op": "proposition",
+              "id": "e1"
+            }
+          ]
+        }
+      ]
+    },
+    "save": [],
+    "submit": []
+  },
+  {
+    "name": "扩展汉字",
+    "text": "𠀀交货。乙应付款。",
+    "snapshot": {
+      "scopeId": "G1",
+      "revisionId": "V3",
+      "guideVersion": "v1.2",
+      "elements": [
+        {
+          "id": "e1",
+          "seq": 1,
+          "start": 0,
+          "end": 5,
+          "code": "SF",
+          "sub": null
+        },
+        {
+          "id": "e2",
+          "seq": 2,
+          "start": 5,
+          "end": 10,
+          "code": "SM",
+          "sub": null
+        }
+      ],
+      "relations": [
+        {
+          "relationId": "r1",
+          "kind": "S",
+          "args": [
+            {
+              "op": "proposition",
+              "id": "e1"
+            },
+            {
+              "op": "proposition",
+              "id": "e2"
+            }
+          ]
+        }
+      ]
+    },
+    "save": [],
+    "submit": []
+  },
+  {
+    "name": "切开代理对",
+    "text": "𠀀交货。乙应付款。",
+    "snapshot": {
+      "scopeId": "G1",
+      "revisionId": "V3",
+      "guideVersion": "v1.2",
+      "elements": [
+        {
+          "id": "e1",
+          "seq": 1,
+          "start": 0,
+          "end": 1,
+          "code": "SF",
+          "sub": null
+        },
+        {
+          "id": "e2",
+          "seq": 2,
+          "start": 5,
+          "end": 10,
+          "code": "SM",
+          "sub": null
+        }
+      ],
+      "relations": [
+        {
+          "relationId": "r1",
+          "kind": "S",
+          "args": [
+            {
+              "op": "proposition",
+              "id": "e1"
+            },
+            {
+              "op": "proposition",
+              "id": "e2"
+            }
+          ]
+        }
+      ]
+    },
+    "save": [
+      "e1.start.INVALID_RANGE"
+    ],
+    "submit": [
+      "e1.start.INVALID_RANGE",
+      "e2.start.MISSING_TEXT"
+    ]
+  }
+]

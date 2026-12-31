@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.edu.nju.legal.team.TeamMapper">
+    <sql id="teamColumns">
+        id, name, invite_code AS inviteCode, owner_id AS ownerId, status,
+        created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt, dissolved_at AS dissolvedAt
+    </sql>
+
+    <sql id="joinRequestSelect">
+        SELECT jr.id, jr.team_id AS teamId, jr.account_id AS accountId, jr.note, jr.status,
+               jr.reviewed_by AS reviewedBy, jr.reviewed_at AS reviewedAt, jr.created_at AS createdAt,
+               a.name AS accountName, a.email AS accountEmail
+        FROM team_join_request jr
+        JOIN account a ON a.id = jr.account_id
+    </sql>
+
+    <select id="findById" resultType="cn.edu.nju.legal.team.TeamMapper$TeamRow">
+        SELECT <include refid="teamColumns"/> FROM team WHERE id = #{id}
+    </select>
+
+    <select id="lockById" resultType="cn.edu.nju.legal.team.TeamMapper$TeamRow">
+        SELECT <include refid="teamColumns"/> FROM team WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <select id="lockByIdShared" resultType="cn.edu.nju.legal.team.TeamMapper$TeamRow">
+        SELECT <include refid="teamColumns"/> FROM team WHERE id = #{id} FOR SHARE
+    </select>
+
+    <select id="findByInviteCode" resultType="cn.edu.nju.legal.team.TeamMapper$TeamRow">
+        SELECT <include refid="teamColumns"/> FROM team WHERE invite_code = #{inviteCode}
+    </select>
+
+    <insert id="insertTeam">
+        INSERT INTO team (id, name, invite_code, owner_id, status, created_by, created_at, updated_at)
+        VALUES (#{id}, #{name}, #{inviteCode}, #{ownerId}, #{status}, #{createdBy}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <update id="updateInviteCode">
+        UPDATE team SET invite_code = #{inviteCode}, updated_at = #{updatedAt} WHERE id = #{id}
+    </update>
+
+    <update id="updateOwner">
+        UPDATE team SET owner_id = #{ownerId}, updated_at = #{updatedAt} WHERE id = #{id}
+    </update>
+
+    <update id="dissolve">
+        UPDATE team SET status = 'DISSOLVED', dissolved_at = #{dissolvedAt}, updated_at = #{updatedAt}
+        WHERE id = #{id}
+    </update>
+
+    <select id="findAccountName" resultType="string">
+        SELECT name FROM account WHERE id = #{accountId}
+    </select>
+
+    <select id="listActiveTeamsForAccount" resultType="cn.edu.nju.legal.team.TeamMapper$MembershipRow">
+        SELECT t.id AS teamId, t.name AS teamName, t.owner_id AS ownerId
+        FROM team_member m
+        JOIN team t ON t.id = m.team_id
+        WHERE m.account_id = #{accountId} AND m.active = TRUE AND t.status = 'ACTIVE'
+        ORDER BY t.created_at, t.id
+    </select>
+
+    <select id="listActiveRolesForAccount" resultType="cn.edu.nju.legal.team.TeamMapper$RoleRow">
+        SELECT r.team_id AS teamId, r.account_id AS accountId, r.role
+        FROM team_member_role r
+        JOIN team_member m ON m.team_id = r.team_id AND m.account_id = r.account_id
+        JOIN team t ON t.id = r.team_id
+        WHERE r.account_id = #{accountId} AND m.active = TRUE AND t.status = 'ACTIVE'
+    </select>
+
+    <select id="listActiveMembers" resultType="cn.edu.nju.legal.team.TeamMapper$MemberView">
+        SELECT m.account_id AS accountId, a.name AS name, a.email AS email, m.joined_at AS joinedAt
+        FROM team_member m
+        JOIN account a ON a.id = m.account_id
+        WHERE m.team_id = #{teamId} AND m.active = TRUE
+        ORDER BY m.joined_at, a.name, m.account_id
+    </select>
+
+    <select id="listActiveRolesByTeam" resultType="cn.edu.nju.legal.team.TeamMapper$RoleRow">
+        SELECT r.team_id AS teamId, r.account_id AS accountId, r.role
+        FROM team_member_role r
+        JOIN team_member m ON m.team_id = r.team_id AND m.account_id = r.account_id
+        WHERE r.team_id = #{teamId} AND m.active = TRUE
+    </select>
+
+    <select id="findMember" resultType="cn.edu.nju.legal.team.TeamMapper$MemberRow">
+        SELECT team_id AS teamId, account_id AS accountId, active,
+               joined_at AS joinedAt, removed_at AS removedAt
+        FROM team_member
+        WHERE team_id = #{teamId} AND account_id = #{accountId}
+    </select>
+
+    <select id="lockMember" resultType="cn.edu.nju.legal.team.TeamMapper$MemberRow">
+        SELECT team_id AS teamId, account_id AS accountId, active,
+               joined_at AS joinedAt, removed_at AS removedAt
+        FROM team_member
+        WHERE team_id = #{teamId} AND account_id = #{accountId}
+        FOR UPDATE
+    </select>
+
+    <insert id="insertMember">
+        INSERT INTO team_member (team_id, account_id, joined_at, active)
+        VALUES (#{teamId}, #{accountId}, #{joinedAt}, TRUE)
+    </insert>
+
+    <update id="reactivateMember">
+        UPDATE team_member SET active = TRUE, joined_at = #{joinedAt}, removed_at = NULL
+        WHERE team_id = #{teamId} AND account_id = #{accountId}
+    </update>
+
+    <update id="deactivateMember">
+        UPDATE team_member SET active = FALSE, removed_at = #{removedAt}
+        WHERE team_id = #{teamId} AND account_id = #{accountId}
+    </update>
+
+    <select id="listRolesOfMember" resultType="cn.edu.nju.legal.team.TeamMapper$RoleRow">
+        SELECT team_id AS teamId, account_id AS accountId, role
+        FROM team_member_role
+        WHERE team_id = #{teamId} AND account_id = #{accountId}
+    </select>
+
+    <delete id="deleteRolesOfMember">
+        DELETE FROM team_member_role WHERE team_id = #{teamId} AND account_id = #{accountId}
+    </delete>
+
+    <insert id="insertRole">
+        INSERT INTO team_member_role (team_id, account_id, role, granted_by, granted_at)
+        VALUES (#{teamId}, #{accountId}, #{role}, #{grantedBy}, #{grantedAt})
+    </insert>
+
+    <insert id="insertJoinRequest">
+        INSERT INTO team_join_request (id, team_id, account_id, note, status, created_at)
+        VALUES (#{id}, #{teamId}, #{accountId}, #{note}, #{status}, #{createdAt})
+    </insert>
+
+    <select id="lockJoinRequest" resultType="cn.edu.nju.legal.team.TeamMapper$JoinRequestRow">
+        <include refid="joinRequestSelect"/>
+        WHERE jr.id = #{id}
+        FOR UPDATE OF jr
+    </select>
+
+    <select id="findPendingJoinRequest" resultType="cn.edu.nju.legal.team.TeamMapper$JoinRequestRow">
+        <include refid="joinRequestSelect"/>
+        WHERE jr.team_id = #{teamId} AND jr.account_id = #{accountId} AND jr.status = 'PENDING'
+        LIMIT 1
+    </select>
+
+    <select id="listJoinRequests" resultType="cn.edu.nju.legal.team.TeamMapper$JoinRequestRow">
+        <include refid="joinRequestSelect"/>
+        WHERE jr.team_id = #{teamId}
+        <if test="status != null and status != ''">
+            AND jr.status = #{status}
+        </if>
+        ORDER BY jr.created_at DESC, jr.id
+    </select>
+
+    <update id="updateJoinRequestStatus">
+        UPDATE team_join_request
+        SET status = #{status}, reviewed_by = #{reviewedBy}, reviewed_at = #{reviewedAt}
+        WHERE id = #{id}
+    </update>
+</mapper>

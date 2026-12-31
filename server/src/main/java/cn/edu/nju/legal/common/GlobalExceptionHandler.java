@@ -1,5 +1,6 @@
 package cn.edu.nju.legal.common;
 
+import cn.edu.nju.legal.formal.FormalProblem;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -15,6 +16,15 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(FormalProblem.class)
+    public ResponseEntity<Map<String, Object>> formal(FormalProblem e) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        if (e.currentRev() != null) details.put("currentRev", e.currentRev());
+        if (e.sourceSetRev() != null) details.put("sourceSetRev", e.sourceSetRev());
+        if (!e.issues().isEmpty()) details.put("issues", e.issues());
+        return failure(e.status(), e.code(), e.getMessage(), details);
+    }
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, Object>> handleApi(ApiException e) {
