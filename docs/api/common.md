@@ -90,7 +90,7 @@
 - 数据库表 `DATETIME(6)` 统一保存 UTC；JDBC 连接设置 `connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true`。HTTP 时间使用带时区的 ISO 8601 字符串（如 `2026-10-20T10:00:00+08:00` 或 `...Z`），服务端按时间点比较。
 - 业务截止时间使用北京时间并精确到秒；只有日期时取当日 23:59:59；仅当系统接收时刻严格早于截止才接受正式提交。
 - 文本统一 UTF-8（`utf8mb4`、`utf8mb4_bin`）；上传文件单件上限 50 MB，multipart 已配置。
-- 建库执行顺序：`server/sql/01-platform.sql` → `03-formal.sql` → `04-teaching.sql`；`01` 不引用后续脚本创建的表。
+- 在 `server/sql/` 下依次执行 `01-platform.sql`、`02-annotation.sql`、`03-formal.sql` 和 `04-teaching.sql`。已有联调库的补建步骤见 [README](../../README.md#1-创建空库)。
 
 ## 7. 账号与团体接口
 

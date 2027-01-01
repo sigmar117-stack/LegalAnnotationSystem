@@ -60,7 +60,7 @@
 }
 ```
 
-创建保存 DRAFT。返回任务、篇目、指派标识。启动时重新检查每篇有效独立标注员人数、正文、指南及最终负责人，成功返回 ANNOTATING。`items` 不应重复引用同一正文修订。
+创建保存 DRAFT。返回任务、篇目、指派标识。启动时重新检查每篇是否有至少两名不同的有效标注员，并检查正文、指南及最终负责人，成功返回 ANNOTATING。`items` 不应重复引用同一正文修订。
 
 查询任务返回任务标题、指南版本、期限、阶段及获准查看的篇目信息。管理员和任务指定裁定员可查看指派进度，标注员仅查看本人有效指派的已启动任务。管理者可查阅失效指派的历史状态。个人待办的 `allowedActions` 提供 `VIEW` 作为打开工作台的入口；实际 SAVE、SUBMIT_PHASE、SUBMIT 操作须以工作台实时返回的 allowedActions 为准。
 
@@ -140,6 +140,12 @@ Content-Type: application/json
 
 ## 4. 裁定（阶段3）
 
+多篇任务的正式裁定按《软件设计说明书》V2.4 §1.1、§5.4–5.5 和正式标注分工执行。
+
+- **分步复核按篇进行。** 切分和要素阶段按当前篇目的当前轮次收稿，达到本轮条件即可复核。
+- **整项任务交齐后开放正式裁定。** 每个未定稿篇目须有至少两名不同的有效标注员，且所有有效指派均已提交正式稿。任务进入 REVIEWING 后，服务端仍在同一任务事务里核对收稿条件。提前请求候选、未定稿裁定稿及其历史，或尝试写入正式裁定，均返回 `409 INVALID_STATE`。
+- **定稿按篇确认。** 每篇由指定的最终裁定负责人定稿，所有篇目定稿后任务进入 OUTPUT，管理员才可归档导出。改派使任一未定稿篇目缺稿或人数不足时，任务回到 ANNOTATING，待重新收齐后恢复正式裁定。已定稿成果及其授权历史可继续只读查看。
+
 | 方法与路径 | 请求主要字段 | 返回 | 权限 |
 | --- | --- | --- | --- |
 | `GET G/task-items/{id}/candidates` | 无 | taskItemId、sourceSetRev、candidates（userId、submission）、differenceReport（ruleVersion、differences） | 任务已交齐，本任务裁定员 |
@@ -155,7 +161,7 @@ Content-Type: application/json
 
 候选包含当前有效指派的冻结提交，提交 ID 为 `candidates[].submission.id`。差异由 annotation 提供稳定的 id、kind（BOUNDARY、LABEL、RELATION_TARGET、RELATION_DIRECTION、RELATION_KIND）、range、entries（submissionId、entryId）、description 以及规则版本。相同候选集合和规则版本应生成可复现的定位 ID。
 
-首次裁定稿为空，draftRev 为 0；snapshot.scopeId 为 taskItemId。工作台的 sourceSetRev 表示当前候选版本，draftSourceSetRev 表示当前稿保存时的候选版本。二者不同时，前端须重新比对候选、修正来源，携带最新 sourceSetRev 与原 draftRev 保存新版。未收齐任务无法打开未定稿的候选或裁定稿。已定稿篇目使用冻结定稿只读查看。
+首次裁定稿为空，draftRev 为 0；snapshot.scopeId 为 taskItemId。工作台的 sourceSetRev 表示当前候选版本，draftSourceSetRev 表示当前稿保存时的候选版本。二者不同时，前端须重新比对候选、修正来源，携带最新 sourceSetRev 与原 draftRev 保存新版。已定稿篇目使用冻结定稿只读查看。
 
 裁定稿 `sources` 逐条记录目标条目、原提交、原条目及处理决定。每个目标条目至少一条有效来源。decision 取 ADOPT（采纳）、REANNOTATE（重标，需理由）或 MANUAL（手工新增，需理由且原提交、原条目为 null）。ADOPT 要素须与原稿的区间和类型相符，关系的每个参数按同一来源稿的 ID 映射到目标稿，嵌套关系同样适用。跨稿采纳时允许目标要素记录多个原条目映射。示例：
 

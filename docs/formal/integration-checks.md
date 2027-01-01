@@ -92,7 +92,7 @@ pwsh -File server/scripts/test-formal-integration.ps1 -PlatformOnly
 
 ### 接入 PR #6 双系统
 
-联调分支引入 PR #6 的 `32f2aea`，包含 v1.2 规则、文书导入与修订、正式及教学前端。正式域统一由 `FormalPlatformConfiguration` 装配任务、工作台、裁定、交换和交接守卫，启动时使用实际 `AnnotationService`。平台异常处理统一返回 `FormalProblem` 的状态码和详情。新库按 `01-platform.sql`、`03-formal.sql`、`04-teaching.sql` 的顺序初始化。
+联调分支引入 PR #6 的 `32f2aea`，包含 v1.2 规则、文书导入与修订、正式及教学前端。正式域统一由 `FormalPlatformConfiguration` 装配任务、工作台、裁定、交换和交接守卫，启动时使用实际 `AnnotationService`。平台异常处理统一返回 `FormalProblem` 的状态码和详情。当前主线的新库按 `01-platform.sql`、`02-annotation.sql`、`03-formal.sql`、`04-teaching.sql` 的顺序初始化。
 
 联调保留按撤销角色筛选待交接任务的实现。使用 PR #5 的双篇用例及并发用例复测，新增真实 TXT 上传、粘贴导入、非法标签拒绝和新增修订后继续读取原冻结正文的检查。本地启动和浏览器验收命令见 [项目 README](../../README.md)。
 

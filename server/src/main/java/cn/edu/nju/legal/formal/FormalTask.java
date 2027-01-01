@@ -25,6 +25,12 @@ public record FormalTask(String id, String teamId, String name, String guideVers
             return assignments.stream().filter(Assignment::active).toList();
         }
 
+        boolean hasCollectedFormalSubmissions() {
+            List<Assignment> active = activeAssignments();
+            return active.stream().map(Assignment::userId).distinct().count() >= 2
+                    && active.stream().allMatch(a -> a.progress() == Progress.SUBMITTED);
+        }
+
         public Item withAssignments(List<Assignment> updated, boolean candidatesChanged) {
             return new Item(id, revisionId, deadline, finalCuratorId,
                     sourceSetRev + (candidatesChanged ? 1 : 0), finalized, updated);
@@ -88,11 +94,10 @@ public record FormalTask(String id, String teamId, String name, String guideVers
 
     public Stage stageAfterAssignmentChange() {
         if (stage == Stage.DRAFT || stage == Stage.OUTPUT) return stage;
-        boolean ready = items.stream().filter(item -> !item.finalized()).allMatch(item -> {
-            List<Assignment> active = item.activeAssignments();
-            return active.stream().map(Assignment::userId).distinct().count() >= 2
-                    && active.stream().allMatch(a -> a.progress() == Progress.SUBMITTED);
-        });
-        return ready ? Stage.REVIEWING : Stage.ANNOTATING;
+        return hasCollectedFormalSubmissions() ? Stage.REVIEWING : Stage.ANNOTATING;
+    }
+
+    boolean hasCollectedFormalSubmissions() {
+        return items.stream().filter(item -> !item.finalized()).allMatch(Item::hasCollectedFormalSubmissions);
     }
 }
