@@ -6,6 +6,8 @@ import cn.edu.nju.legal.teaching.*;
 import cn.edu.nju.legal.teaching.TeachingService.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.Cookie;
+import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
@@ -22,6 +24,7 @@ class TeachingIntegrationTests extends FormalPlatformTestSupport {
     @Autowired ClassDirectory classes;
     @Autowired PublicationJob job;
     @Autowired GuideRegistry guides;
+    @Autowired Clock clock;
 
     @Test void guidesAreScopedAndImmutable() {
         String path=teamPath()+"/guides";
@@ -69,7 +72,7 @@ class TeachingIntegrationTests extends FormalPlatformTestSupport {
         classes.join("s-stu1",group.classCode());
         Context teacher=new Context(group.id(),"t-teacher"), student=new Context(group.id(),"s-stu1");
         String a=doc(group.id(),"A"), b=doc(group.id(),"B");
-        var e=(Exercise)service.configure(teacher,null,new Configuration("两篇",Instant.now().plusSeconds(600),
+        var e=(Exercise)service.configure(teacher,null,new Configuration("两篇",clock.instant().plusSeconds(600),
             true,List.of(new ItemInput(a),new ItemInput(b)),null,id()));
         String first=e.items().get(0).exerciseItemId(), second=e.items().get(1).exerciseItemId();
         var cookie=studentCookie();
@@ -90,9 +93,13 @@ class TeachingIntegrationTests extends FormalPlatformTestSupport {
         assertThrows(ApiException.class,()->service.submit(student,"exercise",first,new Submit(1,id())));
         classes.join("s-stu2",group.classCode());
         assertEquals(1,service.statistics(teacher,e.exerciseId()).get("totalCount"));
-        jdbc.update("UPDATE exercise SET deadline=UTC_TIMESTAMP(6) WHERE id=?",e.exerciseId());
+        // Use the scheduler's clock and set an already expired deadline before scanning.
+        Timestamp elapsedDeadline = Timestamp.from(clock.instant().minusSeconds(5));
+        assertEquals(1, jdbc.update("UPDATE exercise SET deadline=? WHERE id=?", elapsedDeadline, e.exerciseId()));
         job.scan();
-        assertEquals(100,fetch(cookie,endpoint).get("similarity").intValue());
+        JsonNode firstFeedback = fetch(cookie, endpoint);
+        assertTrue(firstFeedback.path("published").asBoolean(), "到期后应自动公布已准备好的答案");
+        assertEquals(100, firstFeedback.required("similarity").intValue());
         assertFalse(fetch(cookie,root+"/exercise-items/"+second+"/feedback").get("published").asBoolean());
         saveDraft(teacher,"answer",a,a,1,"SM");
         service.submit(teacher,"answer",a,new Submit(2,id()));
@@ -100,7 +107,7 @@ class TeachingIntegrationTests extends FormalPlatformTestSupport {
         service.submit(teacher,"answer",b,new Submit(1,id()));
         service.publication(teacher,second,new Command(id()));
         job.scan();
-        assertEquals(100,fetch(cookie,endpoint).get("similarity").intValue());
+        assertEquals(100,fetch(cookie,endpoint).required("similarity").intValue());
         assertEquals(json.valueToTree(Map.of("submitted",false,"published",true)),
             fetch(cookie,root+"/exercise-items/"+second+"/feedback"));
         assertTrue(service.exercises(teacher).get(0).published());
