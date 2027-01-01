@@ -105,10 +105,31 @@ class FormalWorkflowAcceptanceTests extends FormalPlatformTestSupport {
                 assertEquals(item == b && i == 1 ? "REVIEWING" : "ANNOTATING", receipt.path("stage").asText());
                 assertEquals(receipt, ok(POST, scope("/assignments/" + assignment + "/submissions"), annotators.get(i), submit, 200));
             }
+            if (item == a) {
+                long sourceRev = jdbc.queryForObject("SELECT source_set_rev FROM formal_task_item WHERE id=?",
+                    Long.class, a.id());
+                assertFormalReviewBlocked(a, sourceRev);
+                assertEquals(0, ok(GET, scope(b.path() + "/phase-review?phase=CUT"), curator, null, 200)
+                    .path("submittedCount").asInt(-1));
+
+                // A stale task stage must not expose even the first item's complete submissions.
+                assertEquals(1, jdbc.update("UPDATE formal_task SET stage='REVIEWING' WHERE id=?", taskId));
+                try {
+                    assertFormalReviewBlocked(a, sourceRev);
+                } finally {
+                    jdbc.update("UPDATE formal_task SET stage='ANNOTATING' WHERE id=?", taskId);
+                }
+            }
         }
         System.out.println("ACCEPTANCE two documents: import, frozen revision, v1.2 validation, CUT return/retry, ELEMENT pass and formal submission replay");
 
         String finalA = adjudicate(a, true, "REVIEWING");
+        JsonNode firstFinal = ok(GET, scope("/finals?taskId=" + taskId), manager, null, 200);
+        assertEquals(1, firstFinal.path("total").asInt());
+        assertEquals(finalA, firstFinal.at("/finals/0/finalId").asText());
+        assertFalse(firstFinal.at("/finals/0/exportable").asBoolean(true));
+        reject(POST, scope("/exports"), manager,
+            new ExchangeData.CreateInput(List.of(finalA), List.of(ExchangeData.Format.JSON), id()), 409, "INVALID_STATE");
         String finalB = adjudicate(b, false, "OUTPUT");
         JsonNode finals = ok(GET, scope("/finals?taskId=" + taskId), manager, null, 200);
         assertEquals(2, finals.path("total").asInt());
@@ -178,6 +199,16 @@ class FormalWorkflowAcceptanceTests extends FormalPlatformTestSupport {
         assertEquals(first.text(), afterArchive.at("/document/text").asText());
         assertEquals(2, ok(GET, scope("/finals?taskId=" + taskId), manager, null, 200).path("total").asInt());
         System.out.println("ACCEPTANCE two documents: adjudication, disputes, per-item finals, archive checksums and revision-safe multipart reimport");
+    }
+
+    private void assertFormalReviewBlocked(Item item, long sourceRev) {
+        String workspace = scope("/workspaces/review/" + item.id());
+        reject(GET, scope(item.path() + "/candidates"), curator, null, 409, "INVALID_STATE");
+        reject(GET, workspace, curator, null, 409, "INVALID_STATE");
+        reject(GET, workspace + "/history", curator, null, 409, "INVALID_STATE");
+        reject(GET, scope(item.path() + "/submission-history"), curator, null, 409, "INVALID_STATE");
+        reject(POST, scope(item.path() + "/final"), curator, new FormalReviewService.FinalInput(1, sourceRev, id()),
+            409, "INVALID_STATE");
     }
 
     private Sample importDocument(String title, String text, boolean upload) {

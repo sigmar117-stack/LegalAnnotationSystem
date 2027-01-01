@@ -115,6 +115,7 @@ public final class FormalReviewService {
     public ReviewView workspace(String team, String actor, String itemId) {
         return tasks.transaction(() -> {
             Scope scope = scope(team, actor, itemId);
+            if (!scope.item.finalized()) requireCollected(scope);
             Document document = document(scope);
             if (scope.item.finalized()) {
                 FinalRecord record = review.finalRecord(itemId).orElseThrow(() -> new IllegalStateException("Finalized item missing record"));
@@ -122,7 +123,6 @@ public final class FormalReviewService {
                         record.sourceSetRev(), record.snapshot(), record.sources(), record.layout(), record.disputes(),
                         List.of("VIEW"), record);
             }
-            requireCollected(scope);
             ReviewDraft draft = review.latestDraft(itemId).orElse(null);
             Snapshot snapshot = draft == null ? new Snapshot(itemId, scope.item.revisionId(), scope.task.guideVersion(),
                     List.of(), List.of()) : draft.snapshot();
@@ -283,12 +283,14 @@ public final class FormalReviewService {
     }
 
     private static void requireCollected(Scope scope) {
-        if (scope.task.stage() != Stage.REVIEWING && scope.task.stage() != Stage.OUTPUT)
+        Stage stage = scope.task.stage();
+        if ((stage != Stage.REVIEWING && stage != Stage.OUTPUT) || !scope.task.hasCollectedFormalSubmissions())
             throw FormalProblem.conflict("全任务尚未收齐正式稿");
     }
     private static void requireWritable(Scope scope) {
         if (scope.task.stage() != Stage.REVIEWING || scope.item.finalized())
             throw FormalProblem.conflict("任务尚未收齐或篇目已经定稿");
+        requireCollected(scope);
     }
     private static void requireSource(Scope scope, long rev) {
         if (rev != scope.item.sourceSetRev())
@@ -299,11 +301,9 @@ public final class FormalReviewService {
     }
 
     private List<Candidate> loadCandidates(Scope scope) {
-        List<Assignment> active = scope.item.activeAssignments();
-        if (active.stream().map(Assignment::userId).distinct().count() < 2 ||
-                active.stream().anyMatch(a -> a.progress() != Progress.SUBMITTED))
+        if (!scope.item.hasCollectedFormalSubmissions())
             throw FormalProblem.conflict("篇目有效正式稿未收齐");
-        return active.stream().sorted(Comparator.comparing(Assignment::id)).map(a -> {
+        return scope.item.activeAssignments().stream().sorted(Comparator.comparing(Assignment::id)).map(a -> {
             Submission s = work.submission(a.id()).orElseThrow(() -> new IllegalStateException("Submitted assignment missing snapshot"));
             if (!a.id().equals(s.assignmentId()) || !scope.item.revisionId().equals(s.revisionId()) ||
                     !scope.task.guideVersion().equals(s.guideVersion()))

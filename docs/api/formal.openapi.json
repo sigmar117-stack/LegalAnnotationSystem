@@ -1329,7 +1329,7 @@
           "分步复核与标注"
         ],
         "summary": "阶段复核",
-        "description": "权限：任务授权裁定员。业务阶段和请求重放规则参见 formal.md。",
+        "description": "按篇目和当前轮次进行。该篇最终裁定负责人可查看进度，本轮有效独立稿收齐后可查看分步候选。",
         "parameters": [
           {
             "name": "teamId",
@@ -1717,7 +1717,7 @@
           "分步复核与标注"
         ],
         "summary": "正式提交",
-        "description": "权限：本人有效指派的标注员。业务阶段和请求重放规则参见 formal.md。",
+        "description": "本人有效指派可提交。所有未定稿篇目均满足至少两名独立标注员且有效正式稿全部收齐时，任务进入 REVIEWING。",
         "parameters": [
           {
             "name": "teamId",
@@ -1876,7 +1876,7 @@
           "裁定与定稿"
         ],
         "summary": "候选稿与差异",
-        "description": "权限：任务授权裁定员。业务阶段和请求重放规则参见 formal.md。",
+        "description": "限本任务裁定员。整项任务满足正式收稿条件后开放，未收齐时返回 409 INVALID_STATE。",
         "parameters": [
           {
             "name": "teamId",
@@ -2046,7 +2046,7 @@
           "裁定与定稿"
         ],
         "summary": "裁定工作台",
-        "description": "权限：任务授权裁定员。业务阶段和请求重放规则参见 formal.md。",
+        "description": "限本任务裁定员。未定稿篇目在整项任务收齐后开放，已定稿篇目只读。",
         "parameters": [
           {
             "name": "teamId",
@@ -2709,7 +2709,7 @@
           "裁定与定稿"
         ],
         "summary": "定稿",
-        "description": "权限：篇目最终裁定负责人。业务阶段和请求重放规则参见 formal.md。",
+        "description": "整项任务交齐后，由该篇最终裁定负责人逐篇确认。最后一篇定稿后任务进入 OUTPUT。",
         "parameters": [
           {
             "name": "teamId",
@@ -3067,7 +3067,7 @@
           "成果交换"
         ],
         "summary": "创建归档",
-        "description": "权限：团体管理员。业务阶段和请求重放规则参见 formal.md。",
+        "description": "限团体管理员。只能选择所属任务已进入 OUTPUT 的定稿。",
         "parameters": [
           {
             "name": "teamId",
